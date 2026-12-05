@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-private fun shelfRowEl(id: String, title: String): JsonObject = buildJsonObject {
+private fun shelfRowEl(id: String, title: String, kind: String = "Song"): JsonObject = buildJsonObject {
     put(
         "musicResponsiveListItemRenderer",
         buildJsonObject {
@@ -51,7 +51,7 @@ private fun shelfRowEl(id: String, title: String): JsonObject = buildJsonObject 
                                         put(
                                             "runs",
                                             buildJsonArray {
-                                                addJsonObject { put("text", "Song") }
+                                                addJsonObject { put("text", kind) }
                                                 addJsonObject { put("text", "Artist") }
                                             },
                                         )
@@ -121,6 +121,7 @@ private class FakeApi(
     private val handler: (params: String?) -> JsonObject,
 ) : InnerTubeApi {
     var calls = 0
+    var lastParams: String? = null
     val queries = mutableListOf<String>()
     override suspend fun search(
         key: String?,
@@ -131,6 +132,7 @@ private class FakeApi(
     ): JsonObject {
         calls++
         val params = (body["params"] as? JsonPrimitive)?.content
+        lastParams = params
         (body["query"] as? JsonPrimitive)?.content?.let(queries::add)
         return handler(params)
     }
@@ -174,41 +176,45 @@ class SearchFanoutTest {
 
     private fun doc(vararg rows: JsonObject) = shelfDocEl(*rows)
 
-    @Test fun `fan-out merges legs and dedupes`() = runBlocking {
-        val src = source { params ->
-            when (params) {
-                SearchFilter.SONGS.params -> doc(shelfRowEl("s1", "Shared"), shelfRowEl("s2", "Extra"))
-                SearchFilter.ALBUMS.params -> doc(shelfRowEl("s3", "Album Song"))
-                else -> doc(shelfRowEl("s1", "Shared"))
-            }
-        }
+    @Test fun `song filter uses raw base64 padding in JSON body`() {
+        assertEquals("EgWKAQIIAWoKEAkQBRAKEAMQBA==", SearchFilter.SONGS.params)
+        assertTrue(!SearchFilter.SONGS.params.contains("%3D"))
+    }
+
+    @Test fun `mixed search returns provider results in one request`() = runBlocking {
+        val api = FakeApi { doc(shelfRowEl("s1", "Shared"), shelfRowEl("s2", "Extra")) }
+        val src = InnerTubeMusicSource(api, VisitorStore.inMemory())
         val r = src.search("q", 25)
         assertTrue(r is AppResult.Ok)
         val ids = (r as AppResult.Ok).value.tracks.map { it.id }
-        assertEquals(listOf("s1", "s2", "s3"), ids)
+        assertEquals(listOf("s1", "s2"), ids)
+        assertEquals(1, api.calls)
     }
 
-    @Test fun `movie search adds soundtrack and songs focused queries`() = runBlocking {
+    @Test fun `ordinary search limits fanout to exact mixed song and album query`() = runBlocking {
         val api = FakeApi { doc() }
         val src = InnerTubeMusicSource(api, VisitorStore.inMemory())
         val r = src.search("Dhadkan", 25)
         assertTrue(r is AppResult.Ok)
-        assertTrue(api.queries.contains("Dhadkan soundtrack"))
-        assertTrue(api.queries.contains("Dhadkan Hindi movie songs"))
-        assertTrue(api.queries.contains("Dhadkan songs"))
-        assertTrue(api.queries.contains("Dhadkan original motion picture soundtrack"))
+        assertEquals(listOf("Dhadkan"), api.queries)
     }
 
-    @Test fun `merge dedupes promotional variants by track identity but keeps live version`() = runBlocking {
+    @Test fun `merge dedupes provider IDs while keeping distinct title variants`() = runBlocking {
         val src = source {
             doc(
                 shelfRowEl("official-audio", "Haule Haule"),
-                shelfRowEl("official-video", "Haule Haule Official Video"),
+                shelfRowEl("official-video", "Haule Haule Official Video", "Video"),
                 shelfRowEl("live", "Haule Haule (Live)"),
             )
         }
         val result = src.search("Haule", 25) as AppResult.Ok
         assertEquals(listOf("official-audio", "live"), result.value.songs.map { it.id })
+    }
+
+    @Test fun `same metadata with distinct provider IDs remains separate recordings`() = runBlocking {
+        val src = source { doc(shelfRowEl("recording-one", "Teri Meri Kahani"), shelfRowEl("recording-two", "Teri Meri Kahani")) }
+        val result = src.search("Teri Meri Kahani", 25) as AppResult.Ok
+        assertEquals(listOf("recording-one", "recording-two"), result.value.songs.map { it.id })
     }
 
     @Test fun `dead filtered leg keeps base results`() = runBlocking {
@@ -221,14 +227,39 @@ class SearchFanoutTest {
         assertEquals(listOf("s1"), (r as AppResult.Ok).value.tracks.map { it.id })
     }
 
-    @Test fun `dead base leg fails the search`() = runBlocking {
+    @Test fun `failed mixed search returns retryable error without extra fanout calls`() = runBlocking {
         val src = source { params ->
-            if (params == null) throw RuntimeException("down")
-            doc(shelfRowEl("s9", "Filtered Only"))
+            throw RuntimeException("down")
         }
         val r = src.search("q", 25)
-        // Base carries ranking + top result; without it there is nothing to show.
         assertTrue(r is AppResult.Err)
+    }
+
+    @Test fun `all failed search legs reports a retryable connection error`() = runBlocking {
+        val src = source { throw RuntimeException("offline") }
+        val r = src.search("short", 25)
+        assertTrue(r is AppResult.Err)
+        assertTrue((r as AppResult.Err).message.contains("Search unavailable"))
+    }
+
+    @Test fun `suggestion uses one focused song request`() = runBlocking {
+        val api = FakeApi { doc(shelfRowEl("s1", "Believer")) }
+        val src = InnerTubeMusicSource(api, VisitorStore.inMemory())
+        val result = src.suggest("Belie", 8)
+        assertTrue(result is AppResult.Ok)
+        assertEquals(listOf("Belie"), api.queries)
+        assertEquals(SearchFilter.SONGS.params, api.lastParams)
+    }
+
+    @Test fun `suggestions fall back to mixed search only when song filter is empty`() = runBlocking {
+        val api = FakeApi { params ->
+            if (params == SearchFilter.SONGS.params) doc()
+            else doc(shelfRowEl("mixed-song", "Kesariya", "Song"))
+        }
+        val result = InnerTubeMusicSource(api, VisitorStore.inMemory()).suggest("kesariya", 8)
+        assertTrue(result is AppResult.Ok)
+        assertEquals(listOf("mixed-song"), (result as AppResult.Ok).value.songs.map { it.id })
+        assertEquals(2, api.calls)
     }
 
     @Test fun `filtered search hits params body`() = runBlocking {

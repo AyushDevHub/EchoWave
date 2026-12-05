@@ -1,0 +1,9 @@
+﻿{
+    "generatedAt":  null,
+    "runStatus":  "not_run",
+    "provider":  "YouTube Music / YouTube autocomplete",
+    "observedCases":  [
+
+                      ],
+    "note":  "not_run differs from a provider zero-result; populate one observation per attempted query."
+}

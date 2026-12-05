@@ -39,33 +39,39 @@ class SearchTracksUseCaseTest {
         assertEquals("hello", repo.lastQuery)
     }
 
+    @Test fun `normalizes unicode and repeated spaces without changing meaningful punctuation`() = runBlocking {
+        val repo = StubRepo()
+        SearchTracksUseCase(repo)("  Teri   Meri Kahani!  ")
+        assertEquals("Teri Meri Kahani!", repo.lastQuery)
+    }
+
     @Test fun `movie search does not inject unverified album browse rows`() = runBlocking {
         val repo = StubRepo(SearchResults(items = listOf(SearchItem.Album("MPRE1", "3 Idiots", "Various", null))))
         val result = SearchTracksUseCase(repo)("3 idiots") as AppResult.Ok
         assertTrue(result.value.songs.isEmpty())
     }
 
-    @Test fun `direct soundtrack song outranks an unrelated exact title hit`() = runBlocking {
+    @Test fun `exact title hit outranks an album-only soundtrack match`() = runBlocking {
         val repo = StubRepo(SearchResults(items = listOf(
             SearchItem.Song(Track("same-title", "Dhadkan", "Other Singer", "Other Album")),
             SearchItem.Song(Track("dulhe", "Dulhe Ka Sehra", "Nusrat", "Dhadkan (Original Motion Picture Soundtrack)")),
         )))
         val result = SearchTracksUseCase(repo)("Dhadkan") as AppResult.Ok
-        assertEquals(listOf("dulhe", "same-title"), result.value.songs.map { it.id })
+        assertEquals(listOf("same-title", "dulhe"), result.value.songs.map { it.id })
     }
 
-    @Test fun `movie soundtrack focused result keeps order ahead of same-title noise`() = runBlocking {
+    @Test fun `exact query title wins over loose soundtrack match`() = runBlocking {
         val repo = StubRepo(SearchResults(items = listOf(
             SearchItem.Song(Track("focused", "Dulhe Ka Sehra", "Nusrat", "Dhadkan (Original Motion Picture Soundtrack)")),
             SearchItem.Song(Track("noise", "Dhadkan", "Other Singer", "Other Album")),
             SearchItem.Album("ost", "Dhadkan (Original Motion Picture Soundtrack)", "Nadeem", null),
         )))
         val result = SearchTracksUseCase(repo)("Dhadkan") as AppResult.Ok
-        assertEquals("focused", result.value.songs.first().id)
-        assertEquals("focused", (result.value.topResult as SearchItem.Song).track.id)
+        assertEquals("noise", result.value.songs.first().id)
+        assertEquals("noise", (result.value.topResult as SearchItem.Song).track.id)
     }
 
-    @Test fun `movie query album match outranks exact unrelated title hit`() = runBlocking {
+    @Test fun `exact title outranks movie album match`() = runBlocking {
         val repo = StubRepo(
             SearchResults(
                 items = listOf(
@@ -78,7 +84,7 @@ class SearchTracksUseCaseTest {
         )
         val r = SearchTracksUseCase(repo)("Dhadkan")
         assertTrue(r is AppResult.Ok)
-        assertEquals(listOf("soundtrack", "same-title"), (r as AppResult.Ok).value.songs.map { it.id })
+        assertEquals(listOf("same-title", "soundtrack"), (r as AppResult.Ok).value.songs.map { it.id })
     }
 
     @Test fun `unrelated album alone does not fabricate song results`() = runBlocking {
@@ -92,7 +98,7 @@ class SearchTracksUseCaseTest {
         assertEquals(0, (r as AppResult.Ok).value.songs.size)
     }
 
-    @Test fun `soundtrack songs outrank loose matches`() = runBlocking {
+    @Test fun `album metadata helps when query matches the album`() = runBlocking {
         val repo = StubRepo(
             SearchResults(
                 items = listOf(
@@ -101,10 +107,10 @@ class SearchTracksUseCaseTest {
                 ),
             ),
         )
-        val r = SearchTracksUseCase(repo)("3 idiots")
+        val r = SearchTracksUseCase(repo)("3 idiots soundtrack")
         assertTrue(r is AppResult.Ok)
         val ids = (r as AppResult.Ok).value.songs.map { it.id }
-        assertEquals(listOf("s2", "loose"), ids)
+        assertEquals("s2", ids.first())
     }
 
     @Test fun `matching film song replaces unrelated video top hit`() = runBlocking {

@@ -131,6 +131,32 @@ class AdvanceSkipTest {
         assertEquals(listOf("one", "three"), c.state.value.queue.map { it.id })
     }
 
+    @Test fun `add queue and play next preserve playing track and upcoming order`() = runBlocking {
+        val c = Media3PlaybackController(FakeMusic(emptySet()), FakeLibrary())
+        val a = Track("a", "A", "Artist")
+        val b = Track("b", "B", "Artist")
+        val d = Track("d", "D", "Artist")
+        val e = Track("e", "E", "Artist")
+        c.play(listOf(a, b, d), 0)
+        c.addToQueue(e)
+        c.playNext(Track("x", "X", "Artist"))
+        assertEquals("a", c.state.value.currentTrack?.id)
+        assertEquals(listOf("a", "x", "e", "b", "d"), c.state.value.queue.map { it.id })
+        c.moveInQueue(1, 0)
+        assertEquals(listOf("a", "e", "x", "b", "d"), c.state.value.queue.map { it.id })
+        assertEquals(0, c.state.value.queueIndex)
+    }
+
+    @Test fun `queue add of currently playing or already queued identity does not duplicate`() = runBlocking {
+        val c = Media3PlaybackController(FakeMusic(emptySet()), FakeLibrary())
+        val a = Track("a", "A", "Artist")
+        val b = Track("b", "B", "Artist")
+        c.play(listOf(a, b), 0)
+        c.addToQueue(a.copy(id = "alias"))
+        c.addToQueue(b)
+        assertEquals(listOf("a", "b"), c.state.value.queue.map { it.id })
+    }
+
     @Test fun `radio play uses one selected seed instead of the search result list`() = runBlocking {
         val selected = Track("selected", "Beedi Jalaile", "Sunidhi Chauhan")
         val c = Media3PlaybackController(FakeMusic(setOf("selected")), FakeLibrary())

@@ -1,0 +1,16 @@
+﻿{
+    "runStatus":  "not_run",
+    "totalDatasetCases":  500,
+    "evaluatedCases":  0,
+    "precisionAt1":  null,
+    "precisionAt5":  null,
+    "recallAt5":  null,
+    "mrr":  null,
+    "ndcgAt5":  null,
+    "autocompleteSuccessRate":  null,
+    "exactArtistTitleMatchRate":  null,
+    "averageLatencyMs":  null,
+    "p95LatencyMs":  null,
+    "providerFailureRate":  null,
+    "reason":  "Provider observations and independently verified expectations are not populated."
+}

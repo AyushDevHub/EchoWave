@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.Flow
 
 interface MusicRepository {
     suspend fun search(query: String): AppResult<SearchResults>
+    suspend fun suggest(query: String): AppResult<SearchResults> = search(query)
+    suspend fun completeQuery(query: String): AppResult<List<String>> = AppResult.Ok(emptyList())
     suspend fun searchArtists(query: String): AppResult<List<SearchItem.Artist>> = when (val result = search(query)) {
         is AppResult.Ok -> AppResult.Ok(result.value.items.filterIsInstance<SearchItem.Artist>())
         is AppResult.Err -> result

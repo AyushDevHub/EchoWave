@@ -5,7 +5,7 @@ This document records how EchoWave APK releases are assembled. GitHub repository
 ## Before the next release
 
 1. Resolve the provider and content-rights items in [RISK_REGISTER.md](RISK_REGISTER.md). YouTube's [published API Services Developer Policies](https://developers.google.com/youtube/terms/developer-policies) say undocumented APIs must not be used without express permission. Three unused MP3 resources with undocumented provenance were removed from the current source tree; earlier Git revisions retain them. Review whether the historical files may remain public. The register records undocumented YouTube/YouTube Music access and uncleared rights as critical risks; obtain written permission or replace the integration with permitted sources before the next distribution. A GitHub release does not grant rights or provider authorization. These risks remain unresolved after v1.0.1.
-2. Update `versionCode` and `versionName` in `app/build.gradle.kts`; choose a new release tag, notes file, and APK asset name.
+2. Update `versionCode` and `versionName` in `app/build.gradle.kts`; choose a new release tag, notes file, and APK asset name. The in-app updater reads stable releases from the configured `GITHUB_REPO_OWNER` and `GITHUB_REPO_NAME` BuildConfig fields, currently `AyushDevHub/EchoWave`; keep these aligned with the repository that publishes the signed APK.
 3. Review the open issues and risk register. Update the privacy notice, credits, notices, and changelog for all behavior/dependency/source changes.
 4. Run `test`, `lint`, `assembleRelease`, and `bundleRelease`. Review every lint warning and build output.
 5. Install the signed release on a clean supported Android device. Run the applicable cases in [TEST_PLAN.md](TEST_PLAN.md), especially playback, seeking, background service, notifications, and upgrade behavior.
@@ -43,7 +43,7 @@ The v1.0.0 signing key was created locally and is required to sign future update
 
 `.github/workflows/publish-apk.yml` runs on push to any `v*` tag and creates a GitHub Release with the matching version's signed APK (`release-assets/EchoWave-<version>.apk`), checksum file, and release notes (`docs/releases/<version>.md`). It does not build or sign the APK in GitHub Actions. The signed binary is placed under `release-assets/` so the workflow can publish the verified artifact without exposing the private key.
 
-For a future version, place the signed `EchoWave-<version>.apk` and its checksum into `release-assets/`, add `docs/releases/<version>.md`, and push the new `v<version>` tag. Confirm the workflow succeeds and the release page lists the assets. Verify the public download and checksum after publication.
+For a future version, place the signed `EchoWave-<version>.apk` and its checksum into `release-assets/`, add `docs/releases/<version>.md`, and push the new `v<version>` tag. Write only verified changes in the notes, using `What's New`, `New Features`, `Improvements`, `Bug Fixes`, and `Known Issues` headings as applicable. The GitHub release body supplies the in-app notes; omitted sections remain omitted. Confirm the workflow succeeds and the release page lists the assets. Verify the public download and checksum after publication. Android users open that release page, download the APK, and approve installation through Android; EchoWave does not install updates silently.
 
 ## After publication
 

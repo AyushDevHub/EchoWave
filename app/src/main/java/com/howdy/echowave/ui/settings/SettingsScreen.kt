@@ -42,6 +42,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import com.howdy.echowave.BuildConfig
 import com.howdy.echowave.EchoWaveApp
 import com.howdy.echowave.data.local.FontChoice
@@ -363,8 +365,15 @@ fun PlaybackSettingsScreen(
 }
 
 @Composable
-fun AboutSettingsScreen(onBack: () -> Unit = {}) {
+fun AboutSettingsScreen(onBack: () -> Unit, updateViewModel: com.howdy.echowave.ui.update.UpdateViewModel) {
     val uri = LocalUriHandler.current
+    val context = LocalContext.current
+    val appContainer = remember(context) { (context.applicationContext as EchoWaveApp).container }
+    val updateResult by updateViewModel.status.collectAsState()
+    val launches by appContainer.usageCounterRepo.launches.collectAsState(initial = 0L)
+    val lastLaunchAt by appContainer.usageCounterRepo.lastLaunchAt.collectAsState(initial = 0L)
+    val usageCounterOptOut by appContainer.settingsRepo.usageCounterOptOut.collectAsState(initial = false)
+    val scope = rememberCoroutineScope()
     var apkDownloads by remember { mutableStateOf<Int?>(null) }
     var statsFailed by remember { mutableStateOf(false) }
     var statsRetry by remember { mutableStateOf(0) }
@@ -415,6 +424,33 @@ fun AboutSettingsScreen(onBack: () -> Unit = {}) {
                     Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(bottom = 12.dp))
+                    Text("App launches on this device: $launches",
+                        style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (lastLaunchAt > 0L) "Last launch: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastLaunchAt))}"
+                        else "Last launch: not recorded",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Disable local launch counter", style = MaterialTheme.typography.bodyMedium)
+                            Text("This count stays on this device.", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = usageCounterOptOut, onCheckedChange = { disabled ->
+                            scope.launch { appContainer.settingsRepo.setUsageCounterOptOut(disabled) }
+                        })
+                    }
+                    Text(
+                        "This is a local count, not a project-wide install or usage statistic.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
                     Text(
                         "Latest APK downloads: ${apkDownloads?.toString() ?: if (statsFailed) "Unavailable" else "Loading…"}",
                         style = MaterialTheme.typography.bodyMedium,
@@ -432,6 +468,40 @@ fun AboutSettingsScreen(onBack: () -> Unit = {}) {
                     }
                     AboutLink("Project on GitHub", Icons.AutoMirrored.Filled.OpenInNew) {
                         uri.openUri(SettingsRepository.GITHUB_URL)
+                    }
+                    Text("Developer", style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                    Text("Ayush Kumar Shaw · Developer", style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(vertical = 8.dp))
+                    AboutLink("Phone · +91 9330953798", Icons.Default.ChevronRight) {
+                        context.startActivity(android.content.Intent(
+                            android.content.Intent.ACTION_DIAL,
+                            android.net.Uri.parse("tel:+919330953798"),
+                        ))
+                    }
+                    AboutLink("Email · coder.ayushshaw@gmail.com", Icons.AutoMirrored.Filled.OpenInNew) {
+                        context.startActivity(android.content.Intent(
+                            android.content.Intent.ACTION_SENDTO,
+                            android.net.Uri.parse("mailto:coder.ayushshaw@gmail.com"),
+                        ))
+                    }
+                    AboutLink("GitHub · AyushDevHub", Icons.AutoMirrored.Filled.OpenInNew) {
+                        uri.openUri("https://github.com/AyushDevHub")
+                    }
+                    Text("Updates", style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                    val updateLabel = when (val result = updateResult) {
+                        com.howdy.echowave.data.remote.update.UpdateCheckResult.Checking -> "Checking for updates…"
+                        is com.howdy.echowave.data.remote.update.UpdateCheckResult.Failure -> "Update check failed. Try again."
+                        is com.howdy.echowave.data.remote.update.UpdateCheckResult.Success -> result.release
+                            ?.let { "Version ${it.version} is available" } ?: "EchoWave is up to date"
+                    }
+                    Text(updateLabel, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { updateViewModel.check(force = true) }) { Text("Check for updates") }
+                    TextButton(onClick = { updateViewModel.showWhatsNew() }) { Text("What's New") }
+                    AboutLink("GitHub releases", Icons.AutoMirrored.Filled.OpenInNew) {
+                        uri.openUri("https://github.com/AyushDevHub/EchoWave/releases")
                     }
                     AboutLink("GPL-3.0 license", Icons.Default.ChevronRight) {
                         uri.openUri("https://www.gnu.org/licenses/gpl-3.0.en.html")

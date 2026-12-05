@@ -6,8 +6,10 @@ package com.howdy.echowave.domain.model
  * passed verbatim as the `params` field of the search body.
  */
 enum class SearchFilter(val params: String) {
-    SONGS("EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"),
-    VIDEOS("EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D"),
-    ALBUMS("EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D"),
-    ARTISTS("EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D"),
+    // These are JSON body values, so preserve their Base64 padding verbatim.
+    // URL-escaping '=' here makes InnerTube ignore the filter.
+    SONGS("EgWKAQIIAWoKEAkQBRAKEAMQBA=="),
+    VIDEOS("EgWKAQIQAWoKEAkQChAFEAMQBA=="),
+    ALBUMS("EgWKAQIYAWoKEAkQChAFEAMQBA=="),
+    ARTISTS("EgWKAQIgAWoKEAkQChAFEAMQBA=="),
 }

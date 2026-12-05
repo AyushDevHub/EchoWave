@@ -9,6 +9,9 @@ import com.howdy.echowave.domain.model.Track
 interface MusicSource {
     val name: String
     suspend fun search(query: String, limit: Int = 25): AppResult<SearchResults>
+    suspend fun suggest(query: String, limit: Int = 8): AppResult<SearchResults> =
+        searchFiltered(query, SearchFilter.SONGS, limit)
+    suspend fun completeQuery(query: String): AppResult<List<String>> = AppResult.Ok(emptyList())
     suspend fun searchFiltered(query: String, filter: SearchFilter, limit: Int = 25): AppResult<SearchResults>
     suspend fun getTrack(id: String): AppResult<Track>
 }

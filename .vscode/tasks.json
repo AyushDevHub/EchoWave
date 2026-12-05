@@ -1,0 +1,65 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "EchoWave: Build Debug APK",
+      "type": "shell",
+      "command": ".\\gradlew.bat assembleDebug",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gradle"]
+    },
+    {
+      "label": "EchoWave: Run Unit Tests",
+      "type": "shell",
+      "command": ".\\gradlew.bat test",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "test",
+      "problemMatcher": ["$gradle"]
+    },
+    {
+      "label": "EchoWave: Run Lint",
+      "type": "shell",
+      "command": ".\\gradlew.bat lint",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$gradle"]
+    },
+    {
+      "label": "EchoWave: Install Debug APK",
+      "type": "shell",
+      "command": "& \"$env:ANDROID_HOME\\platform-tools\\adb.exe\" install -r .\\app\\build\\outputs\\apk\\debug\\app-debug.apk",
+      "options": { "cwd": "${workspaceFolder}", "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-Command"] } },
+      "dependsOn": "EchoWave: Build Debug APK",
+      "problemMatcher": []
+    },
+    {
+      "label": "EchoWave: Launch",
+      "type": "shell",
+      "command": "& \"$env:ANDROID_HOME\\platform-tools\\adb.exe\" shell monkey -p com.howdy.echowave 1",
+      "options": { "cwd": "${workspaceFolder}", "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-Command"] } },
+      "problemMatcher": []
+    },
+    {
+      "label": "EchoWave: Clear Logcat",
+      "type": "shell",
+      "command": "& \"$env:ANDROID_HOME\\platform-tools\\adb.exe\" logcat -c",
+      "options": { "cwd": "${workspaceFolder}", "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-Command"] } },
+      "problemMatcher": []
+    },
+    {
+      "label": "EchoWave: Capture Logcat",
+      "type": "shell",
+      "command": "& \"$env:ANDROID_HOME\\platform-tools\\adb.exe\" logcat -v time | Tee-Object -FilePath \"${workspaceFolder}\\echowave-logcat.txt\"",
+      "options": { "cwd": "${workspaceFolder}", "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-Command"] } },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "EchoWave: List Connected Devices",
+      "type": "shell",
+      "command": "& \"$env:ANDROID_HOME\\platform-tools\\adb.exe\" devices -l",
+      "options": { "cwd": "${workspaceFolder}", "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-Command"] } },
+      "problemMatcher": []
+    }
+  ]
+}

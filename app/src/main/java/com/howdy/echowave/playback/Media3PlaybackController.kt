@@ -4,6 +4,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import com.howdy.echowave.core.common.AppResult
 import com.howdy.echowave.domain.model.PlaybackState
 import com.howdy.echowave.domain.model.RepeatMode
@@ -268,6 +269,42 @@ class Media3PlaybackController(
         }
     }
 
+    override fun addToQueue(track: Track) {
+        val state = _state.value
+        val identity = TrackIdentity.from(track)
+        if (state.queue.any { TrackIdentity.from(it) == identity }) return
+        val insertAt = (state.queueIndex + 1).coerceAtLeast(0).coerceAtMost(state.queue.size)
+        _state.value = state.copy(
+            queue = state.queue.toMutableList().apply { add(insertAt, track) },
+            nextTracksMessage = null,
+        )
+    }
+
+    override fun playNext(track: Track) {
+        val state = _state.value
+        val insertAt = (state.queueIndex + 1).coerceAtLeast(0).coerceAtMost(state.queue.size)
+        val identity = TrackIdentity.from(track)
+        // Do not duplicate a track already queued or playing.
+        if (state.queue.any { TrackIdentity.from(it) == identity }) return
+        val newQueue = state.queue.toMutableList().apply { add(insertAt, track) }
+        _state.value = state.copy(queue = newQueue, nextTracksMessage = null)
+    }
+
+    override fun moveInQueue(fromIndex: Int, toIndex: Int) {
+        val state = _state.value
+        val upcoming = state.queue.drop((state.queueIndex + 1).coerceAtMost(state.queue.size)).toMutableList()
+        if (fromIndex == toIndex || fromIndex !in upcoming.indices || toIndex !in upcoming.indices) return
+        val moved = upcoming.removeAt(fromIndex)
+        upcoming.add(toIndex, moved)
+        val prefix = state.queue.take((state.queueIndex + 1).coerceAtMost(state.queue.size))
+        val newQueue = state.queue.toMutableList().apply {
+            clear()
+            addAll(prefix)
+            addAll(upcoming)
+        }
+        _state.value = state.copy(queue = newQueue, nextTracksMessage = null)
+    }
+
     /**
      * Resolve + load one queue slot. Returns true when the track is
      * playable (or will be on attach); false leaves the reason in state.
@@ -454,6 +491,12 @@ class Media3PlaybackController(
         val clamped = volume.coerceIn(0f, 1f)
         _state.value = _state.value.copy(volume = clamped)
         runCatching { controller?.volume = clamped }
+    }
+
+    fun toggleFavoriteFromSession() {
+        val c = controller ?: return
+        val command = SessionCommand("com.howdy.echowave.session.LIKE", android.os.Bundle.EMPTY)
+        c.sendCustomCommand(command, android.os.Bundle.EMPTY)
     }
 
     override fun removeAt(index: Int) {

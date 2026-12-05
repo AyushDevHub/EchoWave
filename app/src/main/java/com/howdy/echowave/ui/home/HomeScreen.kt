@@ -59,6 +59,7 @@ import com.howdy.echowave.ui.update.UpdateStatus
 import com.howdy.echowave.ui.update.UpdateViewModel
 import com.howdy.echowave.ui.update.UpdateNotifier
 import com.howdy.echowave.data.remote.update.LatestAppRelease
+import com.howdy.echowave.data.remote.update.UpdateCheckResult
 import com.howdy.echowave.ui.theme.DisplayHeadline
 import com.howdy.echowave.ui.theme.capsLabel
 
@@ -81,7 +82,12 @@ fun HomeScreen(
     onSeeAllCharts: () -> Unit = {},
     updateViewModel: UpdateViewModel = viewModel(),
 ) {
-    val updateStatus by updateViewModel.status.collectAsState()
+    val updateResult by updateViewModel.status.collectAsState()
+    val updateStatus = when (val result = updateResult) {
+        UpdateCheckResult.Checking -> UpdateStatus.Checking
+        is UpdateCheckResult.Failure -> UpdateStatus.Failed
+        is UpdateCheckResult.Success -> result.release?.let(UpdateStatus::Available) ?: UpdateStatus.Current
+    }
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     var pendingNotification by remember { mutableStateOf<LatestAppRelease?>(null) }
@@ -97,6 +103,7 @@ fun HomeScreen(
         val release = (updateStatus as? UpdateStatus.Available)?.release ?: return@LaunchedEffect
         if (notificationAttemptedVersion == release.version) return@LaunchedEffect
         notificationAttemptedVersion = release.version
+        if (UpdateNotifier.wasHandled(context, release)) return@LaunchedEffect
         if (UpdateNotifier.permissionGranted(context)) {
             UpdateNotifier.notifyIfAllowed(context, release)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -342,7 +349,7 @@ private fun ReleaseUpdateChip(
         onClick = {
             when (status) {
                 UpdateStatus.Failed -> onRetry()
-                is UpdateStatus.Available -> onOpenRelease(status.release.downloadWebsiteUrl)
+                is UpdateStatus.Available -> onOpenRelease(status.release.releaseUrl)
                 else -> Unit
             }
         },

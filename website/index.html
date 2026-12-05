@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>EchoWave – a quiet, open-source music player for Android</title>
-<meta name="description" content="EchoWave is a free, open-source Android music player with lyrics, playlists, themes and background playback. Download the APK.">
+<title>EchoWave — a thoughtful, open-source music player for Android</title>
+<meta name="description" content="Find music, shape your queue, follow lyrics, and keep your library close with EchoWave, a free and open-source Android music player.">
 <meta name="theme-color" content="#161411">
 <link rel="icon" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,9 +24,9 @@
   <main class="bento">
     <section class="tile c2 r2 hero">
       <div class="copy">
-        <p class="tag" style="color:var(--accent)">Open-source music player for Android</p>
-        <h1>A quieter way<br>to <em>listen.</em></h1>
-        <p class="lead">Search, queue, lyrics and your own playlists, in a player you can colour to your taste.</p>
+        <p class="tag" style="color:var(--accent)">A music player for Android</p>
+        <h1>Make room<br>to <em>listen.</em></h1>
+        <p class="lead">Find music, shape the queue, follow the lyrics, and keep your own library close.</p>
         <div class="actions"><a class="btn dlbtn" href="EchoWave.apk" download><svg class="dl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m0 0l-5-5m5 5l5-5M4 21h16"/></svg>Download APK</a><a class="btn ghost" href="https://github.com/AyushDevHub/EchoWave" target="_blank" rel="noreferrer"><svg class="gh" aria-hidden="true"><use href="#gh"/></svg> View source</a></div>
         <p class="meta" id="meta">v1.0.3 · Android 8.0+ · GPL-3.0</p>
       </div>
@@ -40,7 +40,7 @@
       <img src="logo.webp" alt="EchoWave logo">
     </section>
     <section class="tile terra dl">
-      <div><p class="tag">Free · No ads</p><div class="big">Get the latest build</div></div>
+      <div><p class="tag">Free · Open source</p><div class="big">Get the latest build</div></div>
       <a class="btn dlbtn" href="EchoWave.apk" download>Download</a>
     </section>
     <section class="tile tan">
@@ -52,29 +52,29 @@
     <section class="tile cream c2">
       <p class="tag">Lyrics</p>
       <h2>Words that follow along</h2>
-      <p>Lyrics lookup, with word-by-word timing when the data is available.</p>
+      <p>Look up lyrics and follow timed lines when a provider has synchronized data.</p>
       <div class="lyr" aria-hidden="true"><div>and the road keeps winding</div><div>nowhere left to hurry to</div><div>windows down, the city fades</div><div>and the song carries you</div></div>
     </section>
     <section class="tile">
       <p class="tag">Playback</p>
       <h2>Queue, shuffle, repeat</h2>
-      <p>Seek, skip, and auto-advance in a compact player.</p>
+      <p>Seek, skip, reorder what is next, and keep listening in the background.</p>
       <div class="queue" aria-hidden="true"><span></span><span></span><span></span></div>
     </section>
     <section class="tile">
       <p class="tag">Library</p>
       <h2>Yours, locally</h2>
-      <p>Favorites, playlists and history live on your phone.</p>
+      <p>Favorites, playlists, recent searches and listening history stay on your device.</p>
     </section>
     <section class="tile c2">
       <p class="tag">Discovery</p>
       <h2>Find something new</h2>
-      <p>Search, browse moods and genres, and get suggestions shaped by what you actually play. Recent searches are remembered on your device.</p>
+      <p>Search tracks, artists and albums; explore moods and genres; and get optional recommendations shaped by on-device listening signals.</p>
     </section>
     <section class="tile c2 terra">
       <p class="tag">Themes</p>
       <h2>Pick a colour. This page follows.</h2>
-      <p>EchoWave has selectable colour themes and an optional name greeting.</p>
+      <p>Choose from 12 colour themes, two fonts and an optional personal greeting.</p>
       <div class="sw" id="sw"></div>
     </section>
     <section class="tile cream c2">
@@ -89,18 +89,20 @@
     <section class="tile c2 notice">
       <p class="tag" style="color:var(--accent)">Good to know</p>
       <h2>An early, independent release</h2>
-      <p>EchoWave reads from unofficial YouTube / YouTube Music interfaces, which may change or stop working without notice, and has no documented authorization from the provider. It does not host music and is not affiliated with Google or YouTube. Requires Android 8.0+. Release notes include a SHA-256 checksum so you can verify your download.</p>
+      <p>Catalog search and playback currently rely on undocumented YouTube and YouTube Music interfaces. Their availability may change, and EchoWave has no documented authorization for this access. EchoWave does not host music and is independent of Google and YouTube. Android 8.0 or newer is required. Check the release notes for the APK's SHA-256 checksum.</p>
     </section>
     <section class="tile c2">
       <h2>Questions</h2>
-      <details><summary>Is EchoWave free?</summary><p>Yes. It is open source under GPL-3.0, with no subscription and no ads.</p></details>
-      <details><summary>Where does the music come from?</summary><p>EchoWave does not host any music. It resolves search, metadata and streams through third-party YouTube / YouTube Music endpoints.</p></details>
-      <details><summary>Can I contribute?</summary><p>Yes. Open an issue or a pull request on GitHub.</p></details>
+      <details><summary>Is EchoWave free?</summary><p>Yes. EchoWave is distributed under GPL-3.0 and has no subscription.</p></details>
+      <details><summary>Where does the catalog come from?</summary><p>Search, metadata and streams currently come through third-party YouTube and YouTube Music interfaces. EchoWave does not host music, and the integration has no documented provider authorization. Read the <a href="https://github.com/AyushDevHub/EchoWave/blob/main/docs/INNER_TUBE_NOTES.md">provider notes</a>.</p></details>
+      <details><summary>What stays on my device?</summary><p>Favorites, playlists, search history, listening history and Music DNA are stored locally. Requests to music and lyrics providers still send the information needed for the feature, such as a search query or track title. Read the <a href="https://github.com/AyushDevHub/EchoWave/blob/main/docs/PRIVACY.md">privacy and data inventory</a>.</p></details>
+      <details><summary>Can I play my own audio?</summary><p>Yes. Import files you own or are authorized to store through Android's file picker. EchoWave copies them to its app-specific storage for offline playback; this is not a catalog download feature.</p></details>
+      <details><summary>Can I contribute?</summary><p>Yes. Start with the <a href="https://github.com/AyushDevHub/EchoWave/blob/main/CONTRIBUTING.md">contributor guide</a> and open an issue or pull request on GitHub.</p></details>
     </section>
   </main>
 
   <footer>
-    <img src="logo.webp" alt=""><span>EchoWave · GPL-3.0 · Not affiliated with Google or YouTube</span>
+    <img src="logo.webp" alt=""><span>EchoWave · GPL-3.0 · Independent Android project</span>
     <a href="https://github.com/AyushDevHub/EchoWave" target="_blank" rel="noreferrer" aria-label="EchoWave on GitHub"><svg class="gh" aria-hidden="true"><use href="#gh"/></svg> GitHub</a>
   </footer>
 </div>

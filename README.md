@@ -1,62 +1,75 @@
-# EchoWave
+<div align="center">
+  <img src="app/src/main/res/drawable-nodpi/app_logo.png" alt="EchoWave" width="96" />
+  <h1>EchoWave</h1>
+  <p><strong>Your music, your rhythm, your space.</strong></p>
+  <p>A thoughtful Android music player for discovery, uninterrupted listening, and a library that stays yours.</p>
+  <p>
+    <a href="https://github.com/AyushDevHub/EchoWave/actions/workflows/android.yml"><img src="https://github.com/AyushDevHub/EchoWave/actions/workflows/android.yml/badge.svg" alt="Android CI" /></a>
+    <a href="https://github.com/AyushDevHub/EchoWave/releases/latest"><img src="https://img.shields.io/github/v/release/AyushDevHub/EchoWave?label=latest%20release" alt="Latest release" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-5b7cfa.svg" alt="GPL-3.0 license" /></a>
+    <img src="https://img.shields.io/badge/platform-Android%208%2B-3b9b75.svg" alt="Android 8.0 and newer" />
+    <img src="https://img.shields.io/badge/built%20with-Kotlin%20%7C%20Compose-7f52ff.svg" alt="Built with Kotlin and Compose" />
+  </p>
+</div>
 
-[![Android CI](https://github.com/AyushDevHub/EchoWave/actions/workflows/android.yml/badge.svg)](https://github.com/AyushDevHub/EchoWave/actions/workflows/android.yml)
-[![Latest release](https://img.shields.io/github/v/release/AyushDevHub/EchoWave)](https://github.com/AyushDevHub/EchoWave/releases/latest)
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
+---
 
-EchoWave is an independent Android music player built with Kotlin, Jetpack Compose, and AndroidX Media3. It brings search, discovery, radio-style queues, lyrics, playlists, local audio, and on-device listening insights together in one app. EchoWave is free and open source under GPL-3.0. It is not affiliated with or endorsed by YouTube, Google, or Spotify.
+EchoWave brings music search, discovery, queues, lyrics, and personal listening insights into one native Android app. It is built with Kotlin, Jetpack Compose, and AndroidX Media3, and is released under the GNU General Public License v3.0.
 
-## Download
+> EchoWave is an independent project. It is not affiliated with or endorsed by YouTube, Google, Spotify, or any music provider.
 
-Get the latest APK from the [EchoWave download page](https://echowave-website.vercel.app/). EchoWave supports Android 8.0 (API 26) and newer. Open the page, tap **Download APK**, then open the downloaded file and tap **Update**. Android may ask you to allow your browser or file manager to install apps; approve that system prompt to continue. Updating over an existing install with the same signing key preserves app data; do not uninstall first.
-
-The app checks GitHub Releases while open and shows an update link when a newer version is available. The link and optional local update notification open the [EchoWave download page](https://echowave-website.vercel.app/), where users can download the APK without browsing GitHub Releases. With notification permission, the app can show a local update notification the next time it is opened. It does not send remote push notifications or silently download or install updates.
-
-## Screenshots
-
-<!-- Screenshots are captured from the app UI and stored in docs/screenshots/. -->
+## See EchoWave
 
 | Home | Search |
-| --- | --- |
+|:---:|:---:|
 | ![EchoWave home screen](docs/screenshots/home.png) | ![EchoWave search screen](docs/screenshots/search.png) |
 
-## Features
+## Made for the way you listen
 
-### Find and play music
+### Find something worth hearing
 
-- Search songs, albums, artists, playlists, videos, and episodes, with filters and recent searches.
-- Explore charts, moods, and genres; open album track lists and start seed-based radio.
-- Build a continuously replenished queue, refresh upcoming recommendations, and use shuffle, repeat, seek, and previous/next controls.
-- Browse synchronized lyrics when timing data is available.
+- Search songs, artists, albums, playlists, videos, and episodes. Refine results with available filters and revisit recent searches.
+- Browse charts, moods, genres, and album track lists. Start a radio-style session from a song you choose.
+- Explore multilingual queries with Unicode-aware matching and Romanized title support where the catalog provides useful metadata.
+- See synchronized lyrics when timing data is available from a lyrics service.
 
-### Make it yours
+### Keep your listening personal
 
-- Choose genres and search for artists during setup or later in Settings. Artist results include artwork where the catalog provides it.
-- Personalize recommendations with Music DNA computed on-device from listening activity. Review listening summaries, turn personalization off, or reset the profile.
-- Save favorites, playlists, and listening history locally. Import audio you own or are authorized to store through Android's document picker for offline playback.
-- Choose from 12 color themes, two fonts, and an optional personalized greeting.
+- Save favorites, create playlists, and keep listening history on your device.
+- Build an optional Music DNA profile from local listening activity. Use it for personalized discovery, review listening summaries, or turn collection off and reset the profile in Settings.
+- Import audio you own or are authorized to store using Android's system file picker. Imported files are copied to EchoWave's app-specific storage for offline playback; this does not download catalog music.
+- Choose from 12 color themes, two fonts, and an optional greeting.
 
-### Android playback
+### Playback that stays with you
 
-- Background playback through Android Media3, with media session, notification, and lock-screen controls.
+- Continue listening in the background with Android Media3.
+- Control playback from the notification, lock screen, and system media controls.
+- Manage the upcoming queue, refresh radio recommendations, reorder tracks, shuffle, repeat, seek, and skip.
 
-## Privacy and usage counts
+## Get the app
 
-Listening history, taste signals, favorites, playlists, and imported audio are stored on the device. EchoWave has no account system or app analytics backend and does not report listening activity to the project. The update check contacts GitHub's public release endpoint and exposes normal network metadata such as the device IP; see [Privacy](docs/PRIVACY.md).
+**[Download the latest EchoWave APK](https://echowave-website.vercel.app/)** · [Browse GitHub releases](https://github.com/AyushDevHub/EchoWave/releases)
 
-The About screen shows the latest APK's public GitHub download count. It counts downloads from GitHub, not APK downloads from the EchoWave website, unique people, successful installs, or current users. EchoWave sends no app-open or listening events to maintainers, so active-use counts are unavailable.
+EchoWave supports Android 8.0 (API 26) and newer. Download the APK, open it on your device, and follow Android's install prompt. To update an existing installation, install the new APK over the current one. Keep the existing installation in place so Android can preserve its app data and verify the signing identity.
 
-Share feedback or propose a feature through [GitHub Issues](https://github.com/AyushDevHub/EchoWave/issues/new/choose). Do not include personal data, account credentials, cookies, signed URLs, or private listening history in a report.
-
-## Provider and content notice
-
-The current catalog integration uses unofficial, undocumented YouTube/YouTube Music InnerTube endpoints for search, metadata, discovery, and stream resolution. These interfaces can change or stop working. The project has no documented authorization for this access. YouTube's [Terms of Service](https://www.youtube.com/t/terms) and [API Services Developer Policies](https://developers.google.com/youtube/terms/developer-policies) describe restrictions relevant to automated and undocumented access. A disclaimer, open-source license, or another project's implementation does not grant permission. See [provider notes](docs/INNER_TUBE_NOTES.md) and the [risk register](docs/RISK_REGISTER.md).
-
-EchoWave does not host music. Users are responsible for their use of third-party services and for ensuring they have permission to store imported audio. Local audio import is only for files the user selects; it does not download catalog tracks. Artwork, metadata, lyrics, and streams are provided by independent services and rights holders.
+The app checks for public GitHub release metadata while it is open and links to the download page when an update is available. It does not silently download or install updates and does not use remote push notifications.
 
 ## Build from source
 
-Requirements: Android Studio, Android SDK Platform 37, and JDK 17.
+### Requirements
+
+- Android Studio and Android SDK Platform 37
+- JDK 17
+- Git and network access for Gradle dependency downloads
+
+### Clone and build
+
+```bash
+git clone https://github.com/AyushDevHub/EchoWave.git
+cd EchoWave
+```
+
+Windows PowerShell:
 
 ```powershell
 .\gradlew.bat assembleDebug
@@ -64,26 +77,56 @@ Requirements: Android Studio, Android SDK Platform 37, and JDK 17.
 .\gradlew.bat lint
 ```
 
-On macOS or Linux, use `./gradlew assembleDebug`, `./gradlew test`, and `./gradlew lint`. See [developer setup](docs/SETUP.md), [architecture](ARCHITECTURE.md), [test plan](docs/TEST_PLAN.md), and [release process](docs/RELEASE_PROCESS.md).
+macOS or Linux:
 
-## Project layout
-
-```text
-app/src/main/java/com/howdy/echowave/
-  core/         shared utilities and error handling
-  domain/       models, repository contracts, sources, and recommendations
-  data/         local persistence and provider clients
-  playback/     Media3 service, session, controller, and queue
-  features/     feature boundaries, including listening insights
-  ui/           Compose screens, navigation, and theme
+```sh
+./gradlew assembleDebug
+./gradlew test
+./gradlew lint
 ```
 
-The UI observes `PlaybackController` state and does not access ExoPlayer directly. `AppContainer` wires repositories, sources, resolvers, and playback.
+The debug APK is written to `app/build/outputs/apk/debug/`. For Android Studio setup, release signing, and device validation, see the [developer setup guide](docs/SETUP.md), [test plan](docs/TEST_PLAN.md), and [release process](docs/RELEASE_PROCESS.md).
 
-## Documentation and community
+## How the app is organized
 
-- [Documentation index](docs/INDEX.md) · [Privacy](docs/PRIVACY.md) · [Changelog](docs/CHANGELOG.md)
-- [Credits](CREDITS.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Security policy](SECURITY.md)
-- [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+```text
+Compose screens ──> ViewModels ──> domain use cases and repository contracts
+                                      │
+                                      ├──> local data (Room and DataStore)
+                                      └──> catalog sources and stream resolvers
 
-Please read the project policies before opening an issue or pull request. EchoWave is licensed under the [GNU General Public License v3.0](LICENSE) and is provided without warranty.
+Playback UI ──> PlaybackController <──> Media3 session and playback service
+```
+
+The UI observes `PlaybackController` and does not access ExoPlayer directly. `AppContainer` is the composition root for repositories, music sources, resolvers, and playback. The codebase is a single Android application module with explicit `ui`, `domain`, `data`, `playback`, and `features` packages.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for layer boundaries and change guidance.
+
+## Privacy and provider status
+
+Favorites, playlists, recent searches, listening history, imported audio, and Music DNA are stored on the device. EchoWave has no account service or project analytics backend. Search terms and selected track identifiers are sent to the providers needed for those features; network providers receive the normal request metadata, including the device IP address. Read the full [privacy and data inventory](docs/PRIVACY.md) before using or redistributing the app.
+
+**Catalog integration status:** search, discovery, metadata, radio candidates, and playback currently use undocumented YouTube/YouTube Music InnerTube endpoints. No written authorization for this integration is documented. Provider behavior can change or stop working, and the project does not claim that this access is approved. Review the [provider notes](docs/INNER_TUBE_NOTES.md) and [risk register](docs/RISK_REGISTER.md). A disclaimer or open-source license does not grant permission.
+
+EchoWave does not host music. Artwork, lyrics, metadata, and streams come from independent services and rights holders. Users are responsible for using third-party services appropriately and importing only audio they own or are authorized to store.
+
+## Project documentation
+
+| Guide | What it covers |
+| --- | --- |
+| [Documentation index](docs/INDEX.md) | All project and operations guides |
+| [Architecture](ARCHITECTURE.md) | Runtime flow, package boundaries, and engineering priorities |
+| [Developer setup](docs/SETUP.md) | Toolchain, local builds, and signing configuration |
+| [Test plan](docs/TEST_PLAN.md) | Automated checks and physical-device regression cases |
+| [Search evaluation](docs/search-evaluation/README.md) | Dataset format, relevance judgments, and metric status |
+| [Privacy inventory](docs/PRIVACY.md) | Data stored locally and requests sent to services |
+| [Provider notes](docs/INNER_TUBE_NOTES.md) | Current integration behavior and unresolved policy questions |
+| [Release process](docs/RELEASE_PROCESS.md) | Artifact signing, verification, and publication |
+| [Credits](CREDITS.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) | Code, services, fonts, and dependency attribution |
+| [Changelog](docs/CHANGELOG.md) · [Release notes](docs/releases/) | User-facing changes by version |
+
+## Contribute
+
+Bug reports, careful improvements, and documentation fixes are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), check the [Code of Conduct](CODE_OF_CONDUCT.md), and use the [issue forms](https://github.com/AyushDevHub/EchoWave/issues/new/choose). Please remove credentials, cookies, private URLs, and personal listening information from reports.
+
+EchoWave is distributed under the [GNU General Public License v3.0](LICENSE), without warranty. See [SECURITY.md](SECURITY.md) for private vulnerability reporting and [SUPPORT.md](SUPPORT.md) for help with the app.

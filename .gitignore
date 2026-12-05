@@ -14,5 +14,14 @@ local.properties
 .externalNativeBuild
 .cxx
 
+# Local tool state and temporary audit artifacts
+/.android-user/
+/.gradle-user-home/
+/.gradle-*/
+/.kotlin/
+/.tmp-*/
+/*.log
+/.audit-*
+
 # macOS
 .DS_Store

@@ -18,6 +18,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -74,6 +77,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import kotlin.math.roundToLong
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -229,6 +234,7 @@ fun NowPlayingScreen(
     onEchoThis: () -> Unit = {},
     onPlayQueueAt: (Int) -> Unit = {},
     onRefreshQueue: () -> Unit = {},
+    onMoveInQueue: ((Int, Int) -> Unit)? = null,
     playlists: List<com.howdy.echowave.domain.model.Playlist> = emptyList(),
     onCreateAndAdd: (String) -> Unit = {},
     onAddToPlaylist: (Long) -> Unit = {},
@@ -360,7 +366,8 @@ fun NowPlayingScreen(
         )
     }
 
-    if (queueOpen) {
+    if (queueOpen && track != null) {
+        val playingTrack = track
         ModalBottomSheet(
             onDismissRequest = { queueOpen = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -371,7 +378,7 @@ fun NowPlayingScreen(
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("Up next", style = MaterialTheme.typography.headlineSmall,
                         modifier = Modifier.weight(1f))
-                    IconButton(onClick = onRefreshQueue, enabled = !state.isLoadingNext && track != null) {
+                    IconButton(onClick = onRefreshQueue, enabled = !state.isLoadingNext) {
                         if (state.isLoadingNext) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         else Icon(Icons.Default.Refresh, contentDescription = "Refresh queue")
                     }
@@ -384,20 +391,77 @@ fun NowPlayingScreen(
                     Text("Your queue is empty.", color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                 } else {
-                    LazyColumn {
+                    val upcoming = state.queue.drop((state.queueIndex + 1).coerceAtMost(state.queue.size))
+                    val listState = rememberLazyListState()
+                    var activeDragIndex by remember { mutableStateOf<Int?>(null) }
+                    var dragDeltaY by remember { mutableFloatStateOf(0f) }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        item(key = "playing-${playingTrack.id}") {
+                            TrackRow(track = playingTrack, onClick = {}, trailing = {
+                                Text("PLAYING", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(start = 8.dp))
+                            })
+                        }
                         itemsIndexed(
-                            state.queue,
-                            key = { index, item -> "${item.id}-$index" },
+                            items = upcoming,
+                            key = { _, item -> item.id },
                         ) { index, item ->
-                            TrackRow(
-                                track = item,
-                                onClick = { onPlayQueueAt(index); queueOpen = false },
-                                trailing = if (index == state.queueIndex) ({
-                                    Text("PLAYING", style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(start = 8.dp))
-                                }) else null,
-                            )
+                            val queueIndex = state.queueIndex + 1 + index
+                            val isPlaying = false
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .pointerInput(Unit) {
+                                        detectDragGestures(
+                                            onDragStart = { _ ->
+                                                if (!isPlaying) {
+                                                    activeDragIndex = index
+                                                    dragDeltaY = 0f
+                                                }
+                                            },
+                                            onDrag = { change, amount ->
+                                                if (activeDragIndex == null || isPlaying) return@detectDragGestures
+                                                change.consume()
+                                                dragDeltaY += amount.y
+                                            },
+                                            onDragEnd = {
+                                                val from = activeDragIndex
+                                                activeDragIndex = null
+                                                val to = from ?: return@detectDragGestures
+                                                val startY = listState.layoutInfo.visibleItemsInfo
+                                                    .firstOrNull { it.index == from + 1 }
+                                                    ?.let { it.offset + it.size / 2f }
+                                                val finalY = (startY ?: return@detectDragGestures) + dragDeltaY
+                                                dragDeltaY = 0f
+                                                val target = listState.layoutInfo.visibleItemsInfo
+                                                    .filter { it.index > 0 }
+                                                    .minByOrNull { Math.abs((it.offset + it.size / 2f) - finalY) }
+                                                    ?.index?.minus(1)
+                                                        ?: from
+                                                if (from != target) {
+                                                    onMoveInQueue?.invoke(from, target)
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                activeDragIndex = null
+                                                dragDeltaY = 0f
+                                            },
+                                        )
+                                    },
+                            ) {
+                                TrackRow(
+                                    track = item,
+                                    onClick = { onPlayQueueAt(queueIndex); queueOpen = false },
+                                    trailing = {
+                                        Icon(Icons.Default.DragHandle, contentDescription = "Drag to reorder",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+                                    },
+                                )
+                            }
                         }
                     }
                 }

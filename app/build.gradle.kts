@@ -27,6 +27,8 @@ android {
         targetSdk = 37
         versionCode = 4
         versionName = "1.0.3"
+        buildConfigField("String", "GITHUB_REPO_OWNER", "\"AyushDevHub\"")
+        buildConfigField("String", "GITHUB_REPO_NAME", "\"EchoWave\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -114,6 +116,7 @@ dependencies {
     // implementation(libs.innertubex)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

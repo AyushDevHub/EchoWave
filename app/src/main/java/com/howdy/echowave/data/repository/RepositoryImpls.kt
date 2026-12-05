@@ -31,6 +31,8 @@ class MusicRepositoryImpl(
     private val localAudio: LocalAudioRepository? = null,
 ) : MusicRepository {
     override suspend fun search(query: String) = source.search(query)
+    override suspend fun suggest(query: String) = source.suggest(query, 8)
+    override suspend fun completeQuery(query: String) = source.completeQuery(query)
     override suspend fun searchArtists(query: String): AppResult<List<SearchItem.Artist>> =
         when (val result = source.searchFiltered(query, SearchFilter.ARTISTS, 20)) {
             is AppResult.Ok -> AppResult.Ok(result.value.items.filterIsInstance<SearchItem.Artist>())

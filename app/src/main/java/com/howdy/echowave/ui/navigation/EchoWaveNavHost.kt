@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -59,6 +60,7 @@ import com.howdy.echowave.ui.discover.AlbumDetailScreen
 import com.howdy.echowave.ui.discover.DiscoverViewModel
 import com.howdy.echowave.ui.home.HomeScreen
 import com.howdy.echowave.ui.library.LibraryScreen
+import com.howdy.echowave.ui.library.AddToPlaylistDialog
 import com.howdy.echowave.ui.listeningsummary.ListeningSummaryScreen
 import com.howdy.echowave.ui.library.LibraryViewModel
 import com.howdy.echowave.ui.onboarding.OnboardingScreen
@@ -72,6 +74,8 @@ import com.howdy.echowave.ui.settings.AboutSettingsScreen
 import com.howdy.echowave.ui.settings.AppearanceScreen
 import com.howdy.echowave.ui.settings.PlaybackSettingsScreen
 import com.howdy.echowave.ui.settings.SettingsScreen
+import com.howdy.echowave.ui.update.UpdateViewModel
+import com.howdy.echowave.ui.update.WhatsNewDialog
 import kotlinx.coroutines.launch
 
 @Composable
@@ -81,6 +85,11 @@ fun EchoWaveNavHost(controller: PlaybackController) {
     val scope = rememberCoroutineScope()
     val entry by nav.currentBackStackEntryAsState()
     val repo = (LocalContext.current.applicationContext as EchoWaveApp).container
+    val uriHandler = LocalUriHandler.current
+    val updateViewModel: UpdateViewModel = viewModel(
+        factory = UpdateViewModel.Factory(repo.releaseUpdateRepo),
+    )
+    val whatsNew by updateViewModel.whatsNew.collectAsState()
     val displayName by repo.settingsRepo.displayName.collectAsState("")
     val greetingEnabled by repo.settingsRepo.greetingEnabled.collectAsState(true)
     val musicPreferences by repo.settingsRepo.musicPreferences.collectAsState("")
@@ -98,6 +107,8 @@ fun EchoWaveNavHost(controller: PlaybackController) {
     var albumLoading by remember { mutableStateOf(false) }
     var albumError by remember { mutableStateOf<String?>(null) }
     var albumRetry by rememberSaveable { mutableStateOf(0) }
+    var playlistTrack by remember { mutableStateOf<com.howdy.echowave.domain.model.Track?>(null) }
+    var playlistDialogOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(entry?.destination?.route, selectedAlbum?.id, albumRetry) {
         val album = selectedAlbum
@@ -262,10 +273,18 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                     },
                     onOpenPlayer = { nav.navigate(Routes.NOW_PLAYING) },
                     onSeeAllCharts = { nav.navigate(Routes.CHARTS) },
+                    updateViewModel = updateViewModel,
                 )
             }
             composable(Routes.SEARCH) {
+                val searchVm: com.howdy.echowave.ui.search.SearchViewModel = viewModel(
+                    factory = com.howdy.echowave.ui.search.SearchViewModel.Factory(
+                        com.howdy.echowave.domain.usecase.SearchTracksUseCase(repo.musicRepo),
+                        repo.historyRepo, controller,
+                    ),
+                )
                 SearchScreen(
+                    playback = controller,
                     browseTracks = discoverUi.charts + history,
                     onPlay = { tracks, i ->
                         android.util.Log.d("EchoWavePlay", "tap trackId=${tracks.getOrNull(i)?.id} index=$i")
@@ -279,6 +298,22 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                     },
                     favoriteIds = favoriteIds,
                     onToggleFavorite = libVm::toggle,
+                    onAddToQueue = { track ->
+                        scope.launch { controller.addToQueue(track) }
+                    },
+                    onPlayNext = { track ->
+                        scope.launch { controller.playNext(track) }
+                    },
+                    onAddToPlaylist = { track ->
+                        playlistTrack = track
+                        playlistDialogOpen = true
+                    },
+                    onViewArtist = { track ->
+                        searchVm.onQuery(track.artist)
+                    },
+                    onViewAlbum = { track ->
+                        searchVm.onQuery(track.album ?: track.artist)
+                    },
                     onOpenAlbum = { album ->
                         selectedAlbum = album
                         albumRetry++
@@ -359,7 +394,9 @@ fun EchoWaveNavHost(controller: PlaybackController) {
             }
             composable(Routes.SETTINGS_APPEARANCE) { AppearanceScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.SETTINGS_PLAYBACK) { PlaybackSettingsScreen(onBack = { nav.popBackStack() }) }
-            composable(Routes.SETTINGS_ABOUT) { AboutSettingsScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.SETTINGS_ABOUT) {
+                AboutSettingsScreen(onBack = { nav.popBackStack() }, updateViewModel = updateViewModel)
+            }
             composable(Routes.NOW_PLAYING) {
                 val current = state.currentTrack
                 LaunchedEffect(current?.id) { lyricsVm.load(current) }
@@ -388,6 +425,9 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                         scope.launch { controller.play(s.queue, i) }
                     },
                     onRefreshQueue = { scope.launch { controller.refreshQueue() } },
+                    onMoveInQueue = { from, to ->
+                        scope.launch { controller.moveInQueue(from, to) }
+                    },
                     playlists = playlists,
                     onCreateAndAdd = { name ->
                         if (name.isBlank()) return@NowPlayingScreen
@@ -406,6 +446,38 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                     onBack = { nav.popBackStack() },
                 )
             }
+        }
+        if (playlistDialogOpen && playlistTrack != null) {
+            AddToPlaylistDialog(
+                track = playlistTrack!!,
+                playlists = playlists,
+                onCreateAndAdd = { name ->
+                    playlistDialogOpen = false
+                    playlistTrack = null
+                    if (name.isBlank()) return@AddToPlaylistDialog
+                    scope.launch {
+                        runCatching { repo.libraryRepo.createPlaylist(name) }
+                            .onSuccess { id -> repo.libraryRepo.addToPlaylist(id, playlistTrack!!) }
+                    }
+                },
+                onAdd = { id ->
+                    playlistDialogOpen = false
+                    playlistTrack = null
+                    scope.launch { repo.libraryRepo.addToPlaylist(id, playlistTrack!!) }
+                },
+                onDismiss = {
+                    playlistDialogOpen = false
+                    playlistTrack = null
+                },
+            )
+        }
+        whatsNew?.let { notes ->
+            WhatsNewDialog(
+                notes = notes,
+                onDismiss = { updateViewModel.dismissWhatsNew(notes.version) },
+                onOpenRelease = { uriHandler.openUri(notes.releaseUrl) },
+                onOpenPrevious = { uriHandler.openUri("https://github.com/AyushDevHub/EchoWave/releases") },
+            )
         }
     }
     }

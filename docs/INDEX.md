@@ -1,29 +1,36 @@
 # EchoWave documentation
 
+Use this index to find the right guide for building, changing, testing, or distributing EchoWave.
+
 ## Start here
 
-- [README](../README.md) — overview, current download, build commands, and project status.
+- [README](../README.md) — product overview, screenshots, download, and quick build instructions.
 - [Developer setup](SETUP.md) — toolchain, local builds, and signing configuration.
-- [Architecture](../ARCHITECTURE.md) — app layers and boundaries.
-- [Support](../SUPPORT.md) — where to report issues and what information to include.
-- [Contributing](../CONTRIBUTING.md) — issue, pull request, and project requirements.
-- [Code of Conduct](../CODE_OF_CONDUCT.md) — behavior expectations and reporting.
+- [Architecture](../ARCHITECTURE.md) — runtime flow, package responsibilities, and engineering boundaries.
+- [Contributing](../CONTRIBUTING.md) — issue reports, pull requests, and project conventions.
+- [Support](../SUPPORT.md) — where to ask for help and how to share a useful report.
+- [Code of Conduct](../CODE_OF_CONDUCT.md) — expectations for project spaces and how to raise a concern.
 
-## Operations and risk
+## Build, test, and release
 
-- [Release process](RELEASE_PROCESS.md) — build, sign, verify, publish, and post-release steps.
-- [Risk register](RISK_REGISTER.md) — known provider, rights, privacy, and release risks.
-- [Security policy](../SECURITY.md) — vulnerability reporting and supported releases.
-- [Security review](SECURITY_AUDIT.md) — evidence and limitations for the v1.0.0 review.
-- [Privacy/data inventory](PRIVACY.md) — local data, network services, and known gaps.
-- [Test plan](TEST_PLAN.md) — automated and device regression cases.
+- [Test plan](TEST_PLAN.md) — automated checks, device scenarios, and recorded test evidence.
+- [Release process](RELEASE_PROCESS.md) — signing, artifact verification, publication, and follow-up.
+- [Release notes](releases/) — installation notes and known limitations for published versions.
+- [Changelog](CHANGELOG.md) — user-visible changes by version.
 
-## Attribution and changes
+## Privacy, security, and providers
 
-- [Credits](../CREDITS.md) — donor code, reference-only projects, and service attribution.
+- [Privacy and data inventory](PRIVACY.md) — on-device data, network requests, and user controls.
+- [Security policy](../SECURITY.md) — private vulnerability reporting and credential handling.
+- [Security review](SECURITY_AUDIT.md) — evidence and limits of the recorded security review.
+- [Provider integration notes](INNER_TUBE_NOTES.md) — current unofficial YouTube/YouTube Music integration and its limitations.
+- [Risk register](RISK_REGISTER.md) — open provider, rights, privacy, dependency, and release risks.
+
+## Search and attribution
+
+- [Search evaluation guide](search-evaluation/README.md) — dataset format, relevance labels, and result recording.
+- [Search test report](../SEARCH_TEST_REPORT.md) — current evaluation status and known gaps.
+- [Credits](../CREDITS.md) — donor code, reference projects, and service attribution.
 - [Third-party notices](../THIRD_PARTY_NOTICES.md) — dependency and license inventory status.
-- [InnerTube notes](INNER_TUBE_NOTES.md) — current unofficial provider integration and policy risk.
-- [Changelog](CHANGELOG.md) — user-facing project changes.
-- [Release notes](releases/1.0.0.md) — v1.0.0 installation and provider notice.
 
-The repository intentionally does not claim provider approval or store certification. Review the relevant risk and privacy documents before redistributing a build.
+The repository documents known limitations explicitly. In particular, it does not claim provider authorization, complete catalog coverage, store certification, or release checks that have not been completed.

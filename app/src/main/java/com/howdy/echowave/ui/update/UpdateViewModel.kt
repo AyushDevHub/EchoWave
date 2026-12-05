@@ -1,13 +1,13 @@
 package com.howdy.echowave.ui.update
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.howdy.echowave.BuildConfig
-import com.howdy.echowave.data.remote.update.GitHubReleaseChecker
 import com.howdy.echowave.data.remote.update.LatestAppRelease
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.howdy.echowave.data.remote.update.ReleaseNotes
+import com.howdy.echowave.data.remote.update.ReleaseUpdateRepository
+import com.howdy.echowave.data.remote.update.UpdateCheckResult
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -18,33 +18,22 @@ sealed interface UpdateStatus {
     data class Available(val release: LatestAppRelease) : UpdateStatus
 }
 
-class UpdateViewModel : ViewModel() {
-    private val _status = MutableStateFlow<UpdateStatus>(UpdateStatus.Checking)
-    val status: StateFlow<UpdateStatus> = _status
-
-    private var checkJob: Job? = null
+class UpdateViewModel(private val repository: ReleaseUpdateRepository) : ViewModel() {
+    val whatsNew: StateFlow<ReleaseNotes?> = repository.whatsNew
+    val status: StateFlow<UpdateCheckResult> = repository.updateResult
 
     fun check(force: Boolean = false) {
-        if (checkJob?.isActive == true) return
-        val now = System.currentTimeMillis()
-        if (!force && now - lastCheckAtMs < CHECK_INTERVAL_MS) return
-
-        lastCheckAtMs = now
-        _status.value = UpdateStatus.Checking
-        checkJob = viewModelScope.launch {
-            _status.value = try {
-                val release = GitHubReleaseChecker.check(BuildConfig.VERSION_NAME)
-                if (release == null) UpdateStatus.Current else UpdateStatus.Available(release)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                UpdateStatus.Failed
-            }
-        }
+        viewModelScope.launch { repository.checkForUpdate(BuildConfig.VERSION_NAME, force) }
     }
 
-    companion object {
-        private var lastCheckAtMs = 0L
-        private const val CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
+    fun showWhatsNew() {
+        viewModelScope.launch { repository.showWhatsNew(BuildConfig.VERSION_NAME) }
+    }
+
+    fun dismissWhatsNew(version: String) = repository.dismissWhatsNew(version)
+
+    class Factory(private val repository: ReleaseUpdateRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = UpdateViewModel(repository) as T
     }
 }

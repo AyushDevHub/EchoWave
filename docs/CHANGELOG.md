@@ -27,7 +27,8 @@ Published as a GitHub APK release. The existing provider-authorization and conte
 
 ## Unreleased
 
-No unreleased user-facing changes.
+- Added a startup GitHub release check with stable semantic version filtering, cached release metadata, and duplicate-safe Android update notifications.
+- Added an in-app What's New view backed by published release notes, plus developer contact links and manual update controls in About.
 
 ## 1.0.1 (2026-10-10)
 

@@ -37,6 +37,16 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+        <receiver
+            android:name=".playback.PlaybackActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.howdy.echowave.action.TRANSPORT" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".ui.update.UpdateDismissReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

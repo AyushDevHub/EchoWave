@@ -10,6 +10,7 @@ import androidx.room.Room
 import com.howdy.echowave.data.local.EchoWaveDb
 import com.howdy.echowave.data.local.SearchHistoryRepository
 import com.howdy.echowave.data.local.SettingsRepository
+import com.howdy.echowave.data.local.UsageCounterRepository
 import com.howdy.echowave.data.local.ListeningSummaryRepositoryImpl
 import com.howdy.echowave.data.local.LocalAudioRepositoryImpl
 import com.howdy.echowave.data.remote.fallback.BravePipeFallbackResolver
@@ -30,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import com.howdy.echowave.data.repository.MusicRepositoryImpl
 import com.howdy.echowave.domain.repository.LocalAudioRepository
 import com.howdy.echowave.domain.source.ChainedStreamResolver
@@ -99,6 +101,9 @@ class AppContainer(ctx: Context) {
      */
     fun startup() {
         scope.launch {
+            releaseUpdateRepo.startup(com.howdy.echowave.BuildConfig.VERSION_NAME)
+        }
+        scope.launch {
             if (visitorStore.current() == null) {
                 VisitorBootstrap.fetch()?.let { visitorStore.offer(it) }
             }
@@ -110,9 +115,18 @@ class AppContainer(ctx: Context) {
             }
         }
         poTokens.prewarm()
+        // Record an anonymous aggregate launch for project statistics.
+        // Honours the opt-out setting; transmits no personal or music data.
+        scope.launch {
+            val optOut = settingsRepo.usageCounterOptOut.first()
+            runCatching { usageCounterRepo.recordLaunch(optOut) }
+        }
     }
 
     val localAudioRepo: LocalAudioRepository by lazy { LocalAudioRepositoryImpl(appCtx) }
+    val releaseUpdateRepo by lazy {
+        com.howdy.echowave.data.remote.update.ReleaseUpdateRepository(appCtx)
+    }
     val musicRepo by lazy { MusicRepositoryImpl(musicSource, streamResolver, localAudioRepo) }
     val discoveryRepo by lazy { DiscoveryRepositoryImpl(innerTubeApi, visitorStore) }
     val libraryRepo by lazy { LibraryRepositoryImpl(db.trackDao(), db.playlistDao()) }
@@ -123,6 +137,7 @@ class AppContainer(ctx: Context) {
         ListeningSummaryRepositoryImpl(db.listeningEventDao())
     }
     val historyRepo by lazy { SearchHistoryRepository(prefs) }
+    val usageCounterRepo by lazy { UsageCounterRepository(prefs) }
     val lyricsRepo by lazy { LyricsRepository() }
     val settingsRepo by lazy { SettingsRepository(prefs) }
     val candidateCache by lazy { com.howdy.echowave.domain.recommendation.CandidateCache() }

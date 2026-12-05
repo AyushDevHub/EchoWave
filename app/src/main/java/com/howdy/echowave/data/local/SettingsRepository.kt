@@ -64,6 +64,12 @@ class SettingsRepository(
     val musicPreferences: Flow<String> = store.data.map { it[MUSIC_PREFERENCES].orEmpty() }
     /** True once the first-start onboarding (name + taste) has been completed. */
     val onboardingCompleted: Flow<Boolean> = store.data.map { it[ONBOARDING_COMPLETED] ?: false }
+    val usageCounterOptOut: Flow<Boolean> =
+        store.data.map { it[USAGE_COUNTER_OPT_OUT] ?: false }
+
+    suspend fun setUsageCounterOptOut(value: Boolean) {
+        store.edit { it[USAGE_COUNTER_OPT_OUT] = value }
+    }
     val fontChoice: Flow<FontChoice> = store.data.map { prefs ->
         FontChoice.entries.firstOrNull { it.name == prefs[FONT_CHOICE] } ?: FontChoice.SYSTEM
     }
@@ -89,5 +95,6 @@ class SettingsRepository(
         private val SUMMARY_TIME_OF_DAY_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("summary_time_of_day_enabled")
         private val MUSIC_PREFERENCES = stringPreferencesKey("music_preferences")
         private val ONBOARDING_COMPLETED = androidx.datastore.preferences.core.booleanPreferencesKey("onboarding_completed")
+        private val USAGE_COUNTER_OPT_OUT = androidx.datastore.preferences.core.booleanPreferencesKey("usage_counter_opt_out")
     }
 }

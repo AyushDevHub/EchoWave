@@ -27,7 +27,7 @@ object TextMatch {
     )
     private val FEATURING_CLAUSE = Regex("(?i)[(\\[]\\s*(feat(?:uring)?|ft)\\.?\\s+.*?[)\\]]")
     private val VERSION_OR_LABEL_CLAUSE =
-        Regex("(?i)[(\\[][^)\\]]*(official|music\\s*video|audio|video|visualizer|lyrics?|hd|hq|4k|live|remix|acoustic|demo|edit|remaster(?:ed)?|mono|stereo|deluxe|bonus|version|mix)[^)\\]]*[)\\]]")
+        Regex("(?i)[(\\[][^)\\]]*(official|music\\s*video|audio|video|visualizer|lyrics?|hd|hq|4k|live|remix|acoustic|demo|edit|remaster(?:ed)?|mono|stereo|deluxe|bonus|version|mix|from)[^)\\]]*[)\\]]")
 
     fun normalize(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -35,6 +35,16 @@ object TextMatch {
             .replace(NON_WORD, " ")
             .trim()
             .replace(MULTI_SPACE, " ")
+
+    /**
+     * Loose Romanized spelling key for common long-vowel variants such as
+     * kahani/kahaani and pyar/pyaar. Original metadata is never rewritten.
+     */
+    fun romanizedVowelKey(value: String): String {
+        val normalized = normalize(value)
+        if (!normalized.all { it.isWhitespace() || it in 'a'..'z' }) return normalized
+        return normalized.replace(Regex("([aeiou])\\1+"), "$1")
+    }
 
     fun tokens(value: String): Set<String> = normalize(value)
         .split(' ')

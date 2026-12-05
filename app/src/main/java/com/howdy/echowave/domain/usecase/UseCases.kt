@@ -9,15 +9,30 @@ import com.howdy.echowave.domain.source.StreamInfo
 class SearchTracksUseCase(
     private val repo: MusicRepository,
 ) {
-    suspend operator fun invoke(query: String): AppResult<SearchResults> {
-        val q = query.trim()
+    suspend operator fun invoke(
+        query: String,
+        currentTrack: com.howdy.echowave.domain.model.Track? = null,
+    ): AppResult<SearchResults> {
+        val q = SearchQuery.normalizeForRequest(query)
         if (q.isBlank()) return AppResult.Ok(SearchResults.empty())
         val base = when (val r = repo.search(q)) {
             is AppResult.Ok -> r.value
             is AppResult.Err -> return r
         }
-        return AppResult.Ok(SearchResultRanker.rank(base, q))
+        return AppResult.Ok(SearchResultRanker.rank(base, q, currentTrack))
     }
+
+    suspend fun suggestions(query: String): AppResult<SearchResults> {
+        val q = SearchQuery.normalizeForRequest(query)
+        if (q.isBlank()) return AppResult.Ok(SearchResults.empty())
+        return when (val result = repo.suggest(q)) {
+            is AppResult.Ok -> AppResult.Ok(SearchResultRanker.rank(result.value, q))
+            is AppResult.Err -> result
+        }
+    }
+
+    suspend fun completeQuery(query: String): AppResult<List<String>> =
+        repo.completeQuery(query.trim())
 }
 
 /** Strong title resemblance ("3 idiot" matches "3 Idiots", "love" does not match "Love Songs Deluxe"). */

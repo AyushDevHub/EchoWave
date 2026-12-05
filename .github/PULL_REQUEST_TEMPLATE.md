@@ -1,43 +1,47 @@
-## Summary
+## What changed
 
-<!-- Describe the change and the user-visible outcome. -->
+<!-- Describe the user-visible outcome and the implementation at a high level. -->
 
 ## Related issue
 
 <!-- Link an issue, or write "None". -->
 
-## Change type
+## Change area
 
 - [ ] Bug fix
-- [ ] Feature
-- [ ] UI/UX
-- [ ] Playback, source, or resolver
+- [ ] New feature
+- [ ] Search or discovery
+- [ ] Playback, queue, source, or resolver
+- [ ] UI, accessibility, or interaction
+- [ ] Persistence or data migration
 - [ ] Documentation or maintenance
 
 ## Validation
 
+<!-- List only checks you actually ran and include their outcome. -->
+
 - [ ] `./gradlew test`
 - [ ] `./gradlew lint`
 - [ ] `./gradlew assembleDebug`
-- [ ] Manual/device checks described below, where relevant
+- [ ] Manual or physical-device checks (describe below)
 
-**Checks run and outcome:**
+**Results and environment:**
 
-<!-- Do not mark checks as passed unless they were run. -->
+<!-- Include device and Android versions for device checks. Do not claim unrun checks passed. -->
 
-## Risk and compatibility
+## Compatibility and risk
 
-- Playback/reliability impact:
-- Data or migration impact:
-- Provider/API or privacy impact:
+- Playback or queue impact:
+- Data storage or migration impact:
+- Provider, privacy, or content-rights impact:
 - Accessibility impact:
 
 ## Documentation and attribution
 
-- [ ] Documentation updated where behavior or setup changed
-- [ ] `CREDITS.md` / `THIRD_PARTY_NOTICES.md` updated if third-party code, assets, or dependencies changed
-- [ ] No credentials, personal data, tokens, or signed URLs included
+- [ ] User or developer documentation updated where needed
+- [ ] `CREDITS.md` and `THIRD_PARTY_NOTICES.md` updated for reused code, assets, or dependencies
+- [ ] No credentials, cookies, personal data, tokens, private headers, or signed URLs included
 
-## Screenshots (UI changes)
+## Screenshots
 
-<!-- Add before/after screenshots where useful. Redact personal information. -->
+<!-- For UI changes, attach before/after screenshots when they help review. Redact private information. -->

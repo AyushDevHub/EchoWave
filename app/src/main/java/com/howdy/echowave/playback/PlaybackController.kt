@@ -18,6 +18,12 @@ interface PlaybackController {
     suspend fun recommendations(seed: Track, limit: Int = 20): AppResult<List<RecommendedTrack>> =
         AppResult.Err("Recommendations are unavailable")
     fun appendToQueue(tracks: List<Track>)
+    /** Inserts [track] immediately after the currently playing track (queueIndex + 1). */
+    fun playNext(track: Track)
+    /** Adds [track] immediately after the current song, ahead of the other upcoming tracks. */
+    fun addToQueue(track: Track)
+    /** Moves the queue item at [fromIndex] to [toIndex] (upcoming queue only; current track fixed). */
+    fun moveInQueue(fromIndex: Int, toIndex: Int)
     fun toggle()
     fun next()
     fun previous()
