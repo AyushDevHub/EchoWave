@@ -1,5 +1,6 @@
 package com.howdy.echowave.data.remote.innertube
 
+import com.howdy.echowave.BuildConfig
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -17,7 +18,6 @@ import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
 const val INNERTUBE_BASE_URL = "https://music.youtube.com/youtubei/v1/"
-const val INNERTUBE_API_KEY = "REDACTED_API_KEY"
 const val INNERTUBE_CLIENT_NAME = "WEB_REMIX"
 const val INNERTUBE_CLIENT_VERSION = "1.20241201.00.00"
 const val INNERTUBE_CLIENT_ID = "67"
@@ -48,7 +48,7 @@ val innerTubeJson = Json {
 interface InnerTubeApi {
     @POST("search")
     suspend fun search(
-        @Query("key") key: String? = INNERTUBE_API_KEY,
+        @Query("key") key: String? = BuildConfig.INNERTUBE_API_KEY,
         @Query("prettyPrint") prettyPrint: Boolean = false,
         @Header("X-YouTube-Client-Name") clientId: String? = null,
         @Header("X-YouTube-Client-Version") clientVersion: String? = null,
@@ -57,7 +57,7 @@ interface InnerTubeApi {
 
     @POST("player")
     suspend fun player(
-        @Query("key") key: String? = INNERTUBE_API_KEY,
+        @Query("key") key: String? = BuildConfig.INNERTUBE_API_KEY,
         @Query("prettyPrint") prettyPrint: Boolean = false,
         @Header("X-YouTube-Client-Name") clientId: String? = null,
         @Header("X-YouTube-Client-Version") clientVersion: String? = null,
@@ -66,7 +66,7 @@ interface InnerTubeApi {
 
     @POST("browse")
     suspend fun browse(
-        @Query("key") key: String? = INNERTUBE_API_KEY,
+        @Query("key") key: String? = BuildConfig.INNERTUBE_API_KEY,
         @Query("prettyPrint") prettyPrint: Boolean = false,
         @Header("X-YouTube-Client-Name") clientId: String? = null,
         @Header("X-YouTube-Client-Version") clientVersion: String? = null,
@@ -75,7 +75,7 @@ interface InnerTubeApi {
 
     @POST("next")
     suspend fun next(
-        @Query("key") key: String? = INNERTUBE_API_KEY,
+        @Query("key") key: String? = BuildConfig.INNERTUBE_API_KEY,
         @Query("prettyPrint") prettyPrint: Boolean = false,
         @Header("X-YouTube-Client-Name") clientId: String? = null,
         @Header("X-YouTube-Client-Version") clientVersion: String? = null,

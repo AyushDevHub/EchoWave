@@ -10,6 +10,7 @@ local.properties
 *.jks
 *.keystore
 echowave-release.properties
+echowave-api.properties
 
 # Build outputs
 /build

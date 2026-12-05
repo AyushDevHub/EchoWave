@@ -16,6 +16,13 @@ val releaseSigningConfigured = releaseSigningPropertiesFile.isFile &&
     releaseSigningProperties.getProperty("keyAlias") == "echowave" &&
     releaseSigningValues.all { !releaseSigningProperties.getProperty(it).isNullOrBlank() }
 
+val apiPropertiesFile = file("${System.getProperty("user.home")}/.android/echowave-api.properties")
+val apiProperties = Properties().apply {
+    if (apiPropertiesFile.isFile) {
+        apiPropertiesFile.inputStream().use(::load)
+    }
+}
+
 val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
     group = "verification"
     description = "Checks that the external EchoWave release signing configuration is ready."
@@ -58,6 +65,8 @@ android {
         versionName = "1.0.3"
         buildConfigField("String", "GITHUB_REPO_OWNER", "\"AyushDevHub\"")
         buildConfigField("String", "GITHUB_REPO_NAME", "\"EchoWave\"")
+        buildConfigField("String", "INNERTUBE_API_KEY", "\"${apiProperties.getProperty("INNERTUBE_API_KEY", "")}\"")
+        buildConfigField("String", "GOOGLE_API_KEY", "\"${apiProperties.getProperty("GOOGLE_API_KEY", "")}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

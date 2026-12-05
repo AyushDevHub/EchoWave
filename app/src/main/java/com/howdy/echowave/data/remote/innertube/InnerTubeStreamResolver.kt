@@ -1,5 +1,6 @@
 package com.howdy.echowave.data.remote.innertube
 
+import com.howdy.echowave.BuildConfig
 import com.howdy.echowave.core.common.AppResult
 import com.howdy.echowave.core.network.EchoWaveError
 import com.howdy.echowave.core.network.userMessage
@@ -92,7 +93,7 @@ class InnerTubeStreamResolver(
         val clientVersion: String,
         val body: JsonObject,
         /** Null omits ?key=. Donor sends no key on main paths; VISIONOS 400s with it. */
-        val apiKey: String? = INNERTUBE_API_KEY,
+        val apiKey: String? = BuildConfig.INNERTUBE_API_KEY,
     )
 
     private suspend fun playerAttempt(

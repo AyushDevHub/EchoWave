@@ -1,5 +1,6 @@
 package com.howdy.echowave.data.remote.potoken
 
+import com.howdy.echowave.BuildConfig
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -278,7 +279,7 @@ class BotGuardWebView private constructor(private val context: Context) : BotGua
             .header("User-Agent", UA)
             .header("Accept", "application/json")
             .header("Content-Type", "application/json+protobuf")
-            .header("x-goog-api-key", GOOGLE_API_KEY)
+            .header("x-goog-api-key", BuildConfig.GOOGLE_API_KEY)
             .header("x-user-agent", "grpc-web-javascript/0.1")
             .build()
         http.newCall(req).execute().use { resp ->
@@ -302,7 +303,6 @@ class BotGuardWebView private constructor(private val context: Context) : BotGua
     companion object {
         private const val TAG = "EchoWavePoToken"
         private const val BRIDGE = "EchoWavePoToken"
-        private const val GOOGLE_API_KEY = "REDACTED_API_KEY"
         private const val REQUEST_KEY = "O43z0dpjhgX20SCx4KAo"
         private const val UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
