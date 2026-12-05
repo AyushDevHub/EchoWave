@@ -6,6 +6,35 @@ val releaseSigningProperties = Properties().apply {
         releaseSigningPropertiesFile.inputStream().use(::load)
     }
 }
+val expectedReleaseStoreFile = file("${System.getProperty("user.home")}/.android/echowave-release.jks").canonicalFile
+val releaseStorePath = releaseSigningProperties.getProperty("storeFile")?.takeIf(String::isNotBlank)
+val releaseStoreFile = releaseStorePath?.let { file(it).canonicalFile }
+val releaseSigningValues = listOf("storePassword", "keyPassword")
+val releaseSigningConfigured = releaseSigningPropertiesFile.isFile &&
+    releaseStoreFile == expectedReleaseStoreFile &&
+    releaseStoreFile?.isFile == true &&
+    releaseSigningProperties.getProperty("keyAlias") == "echowave" &&
+    releaseSigningValues.all { !releaseSigningProperties.getProperty(it).isNullOrBlank() }
+
+val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
+    group = "verification"
+    description = "Checks that the external EchoWave release signing configuration is ready."
+    doLast {
+        if (!releaseSigningConfigured) {
+            throw GradleException(
+                "Release signing is not configured. Create ${releaseSigningPropertiesFile.absolutePath} " +
+                    "with storeFile, storePassword, keyAlias, and keyPassword, and ensure the keystore exists.",
+            )
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name in setOf("preReleaseBuild", "assembleRelease", "bundleRelease", "packageRelease")) {
+        dependsOn(verifyReleaseSigning)
+        mustRunAfter(verifyReleaseSigning)
+    }
+}
 
 plugins {
     alias(libs.plugins.android.application)
@@ -33,9 +62,9 @@ android {
     }
 
     signingConfigs {
-        if (releaseSigningPropertiesFile.isFile) {
+        if (releaseSigningConfigured) {
             create("release") {
-                storeFile = file(releaseSigningProperties.getProperty("storeFile"))
+                storeFile = releaseStoreFile
                 storePassword = releaseSigningProperties.getProperty("storePassword")
                 keyAlias = releaseSigningProperties.getProperty("keyAlias")
                 keyPassword = releaseSigningProperties.getProperty("keyPassword")
@@ -45,7 +74,7 @@ android {
 
     buildTypes {
         release {
-            if (releaseSigningPropertiesFile.isFile) {
+            if (releaseSigningConfigured) {
                 signingConfig = signingConfigs.getByName("release")
             }
             isMinifyEnabled = true

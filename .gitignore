@@ -7,6 +7,9 @@
 
 # Local configuration
 local.properties
+*.jks
+*.keystore
+echowave-release.properties
 
 # Build outputs
 /build

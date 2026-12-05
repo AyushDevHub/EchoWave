@@ -37,7 +37,11 @@ This document records how EchoWave APK releases are assembled. GitHub repository
 
 Gradle reads `~/.android/echowave-release.properties` (Windows: `%USERPROFILE%\.android\echowave-release.properties`). The referenced keystore and properties file contain sensitive signing material. Store encrypted backups separately from the development computer and test that a backup can be restored. Do not upload these files as repository artifacts or secrets unless a reviewed CI signing process is introduced.
 
-The v1.0.0 signing key was created locally and is required to sign future updates that install over the existing APK. If that key is lost, a replacement signing identity will not update existing installations; users would have to uninstall and reinstall, losing local app data.
+The v1.0.0–v1.0.3 signing key is unavailable. A replacement identity at `%USERPROFILE%\.android\echowave-release.jks` with alias `echowave` is being established for future releases. Generate it once with Java `keytool` using RSA, a 4096-bit key, and a 10,000-day validity; never overwrite an existing keystore at this path. Its certificate is intentionally different: APKs signed with it cannot update v1.0.0–v1.0.3 installs in place. Plan and communicate a migration path; users who must move directly may need to uninstall the old app first, which can erase app-local data. Never claim backward signature compatibility.
+
+All future production releases must use the replacement keystore. Losing it prevents normal updates for installations signed with it. Maintain at least two encrypted backups in separate secure locations and verify that one can be restored. Keep the SHA-256 certificate fingerprint in the local non-secret record `%USERPROFILE%\.android\echowave-release.sha256`; do not commit the record unless there is a reviewed reason to publish the public fingerprint.
+
+Release signing fails when the external properties file or referenced keystore is missing. The release build must never fall back to debug signing. Debug signing remains Android's standard local debug identity.
 
 ## Current GitHub release workflow
 
