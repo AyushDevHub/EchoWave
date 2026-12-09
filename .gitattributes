@@ -1,0 +1,10 @@
+# Treat binary assets as binary so autocrlf never corrupts them.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.apk binary
+*.jks binary
+*.zip binary
+*.jar binary
+*.keystore binary

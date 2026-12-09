@@ -25,10 +25,15 @@ Published as a GitHub APK release. The existing provider-authorization and conte
 - Changed the in-app update chip and local update notification to open the EchoWave download website, with simpler install instructions for users.
 - Published as a signed GitHub APK release; the download page offers the latest APK directly.
 
-## Unreleased
+## 1.0.4 (2026-12-09)
 
+- Bumped to version 1.0.4 (versionCode 5).
 - Added a startup GitHub release check with stable semantic version filtering, cached release metadata, and duplicate-safe Android update notifications.
 - Added an in-app What's New view backed by published release notes, plus developer contact links and manual update controls in About.
+
+Published as a signed GitHub APK release. The existing provider-authorization and content-rights risks remain unresolved and are disclosed in the [release notes](releases/1.0.4.md) and [risk register](RISK_REGISTER.md).
+
+## Unreleased
 
 ## 1.0.1 (2026-10-10)
 
