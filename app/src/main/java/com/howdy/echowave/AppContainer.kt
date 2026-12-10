@@ -49,7 +49,7 @@ class AppContainer(ctx: Context) {
         // Add explicit migrations for future schema changes; destructive
         // fallback remains only as a last resort for unmigrated versions.
         Room.databaseBuilder(appCtx, EchoWaveDb::class.java, "echowave.db")
-            .addMigrations(EchoWaveDb.MIGRATION_1_2, EchoWaveDb.MIGRATION_2_3)
+            .addMigrations(EchoWaveDb.MIGRATION_1_2, EchoWaveDb.MIGRATION_2_3, EchoWaveDb.MIGRATION_3_4)
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
     }

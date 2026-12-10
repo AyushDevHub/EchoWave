@@ -151,14 +151,15 @@ interface PlaylistDao {
 }
 
 @Database(
-    entities = [TrackEntity::class, PlaylistEntity::class, PlaylistTrackEntity::class, ListeningEventEntity::class],
-    version = 3,
+    entities = [TrackEntity::class, PlaylistEntity::class, PlaylistTrackEntity::class, ListeningEventEntity::class, DownloadedTrackEntity::class],
+    version = 4,
     exportSchema = false,
 )
 abstract class EchoWaveDb : RoomDatabase() {
     abstract fun trackDao(): TrackDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun listeningEventDao(): ListeningEventDao
+    abstract fun downloadedTrackDao(): DownloadedTrackDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -206,6 +207,32 @@ abstract class EchoWaveDb : RoomDatabase() {
                         "`hourOfDay` INTEGER NOT NULL, " +
                         "`context` TEXT NOT NULL, " +
                         "`durationMs` INTEGER)"
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `downloaded_tracks` (" +
+                        "`trackKey` TEXT PRIMARY KEY NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`artist` TEXT NOT NULL, " +
+                        "`album` TEXT, " +
+                        "`artworkUrl` TEXT, " +
+                        "`filePath` TEXT NOT NULL, " +
+                        "`mediaStoreUri` TEXT, " +
+                        "`mimeType` TEXT NOT NULL, " +
+                        "`durationMs` INTEGER, " +
+                        "`sizeBytes` INTEGER, " +
+                        "`quality` TEXT NOT NULL, " +
+                        "`downloadedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_downloaded_tracks_artist` ON `downloaded_tracks` (`artist`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_downloaded_tracks_downloadedAt` ON `downloaded_tracks` (`downloadedAt`)"
                 )
             }
         }
