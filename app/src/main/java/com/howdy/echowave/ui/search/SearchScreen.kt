@@ -97,6 +97,7 @@ private fun ResultRow(
     onAddToQueue: () -> Unit = {},
     onPlayNext: () -> Unit = {},
     onAddToPlaylist: () -> Unit = {},
+    onDownload: () -> Unit = {},
     onViewArtist: () -> Unit = {},
     onViewAlbum: () -> Unit = {},
     isPlaying: Boolean = false,
@@ -155,6 +156,10 @@ private fun ResultRow(
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Add to playlist") },
                 onClick = { onAddToPlaylist(); menuOpen = false },
+            )
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Download") },
+                onClick = { onDownload(); menuOpen = false },
             )
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(if (favorited) "Remove from favorites" else "Add to favorites") },
@@ -431,6 +436,7 @@ fun SearchScreen(
     onAddToQueue: ((Track) -> Unit)? = null,
     onPlayNext: ((Track) -> Unit)? = null,
     onAddToPlaylist: ((Track) -> Unit)? = null,
+    onDownload: ((Track) -> Unit)? = null,
     onViewArtist: ((Track) -> Unit)? = null,
     onViewAlbum: ((Track) -> Unit)? = null,
     vm: SearchViewModel = viewModel(
@@ -710,6 +716,7 @@ fun SearchScreen(
                             onAddToQueue = { onAddToQueue?.invoke(track); Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show() },
                             onPlayNext = { onPlayNext?.invoke(track); Toast.makeText(context, "Added to play next", Toast.LENGTH_SHORT).show() },
                             onAddToPlaylist = { onAddToPlaylist?.invoke(track) },
+                            onDownload = { onDownload?.invoke(track) },
                             onViewArtist = { onViewArtist?.invoke(track) },
                             onViewAlbum = { onViewAlbum?.invoke(track) },
                         )
@@ -772,6 +779,7 @@ fun SearchScreen(
                             onAddToQueue = { onAddToQueue?.invoke(track); Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show() },
                             onPlayNext = { onPlayNext?.invoke(track); Toast.makeText(context, "Added to play next", Toast.LENGTH_SHORT).show() },
                             onAddToPlaylist = { onAddToPlaylist?.invoke(track) },
+                            onDownload = { onDownload?.invoke(track) },
                             onViewArtist = { onViewArtist?.invoke(track) },
                             onViewAlbum = { onViewAlbum?.invoke(track) },
                         )
@@ -792,6 +800,7 @@ fun SearchScreen(
                             onAddToQueue = { onAddToQueue?.invoke(track); Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show() },
                             onPlayNext = { onPlayNext?.invoke(track); Toast.makeText(context, "Added to play next", Toast.LENGTH_SHORT).show() },
                             onAddToPlaylist = { onAddToPlaylist?.invoke(track) },
+                            onDownload = { onDownload?.invoke(track) },
                             onViewArtist = { onViewArtist?.invoke(track) },
                             onViewAlbum = { onViewAlbum?.invoke(track) },
                         )

@@ -24,10 +24,11 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -58,6 +59,7 @@ import com.howdy.echowave.playback.PlaybackController
 import com.howdy.echowave.ui.discover.ChartsScreen
 import com.howdy.echowave.ui.discover.AlbumDetailScreen
 import com.howdy.echowave.ui.discover.DiscoverViewModel
+import com.howdy.echowave.ui.downloads.DownloadsScreen
 import com.howdy.echowave.ui.home.HomeScreen
 import com.howdy.echowave.ui.library.LibraryScreen
 import com.howdy.echowave.ui.library.AddToPlaylistDialog
@@ -174,10 +176,11 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                     tonalElevation = 0.dp,
                 ) {
                     val items = listOf(
-                        Triple(Routes.HOME, "Home", Icons.Default.Home),
+                        Triple(Routes.HOME, "Home", Icons.Default.Add),
                         Triple(Routes.SEARCH, "Search", Icons.Default.Search),
                         Triple(Routes.LIBRARY, "Library", Icons.Default.LibraryMusic),
-                        Triple(Routes.SETTINGS, "Settings", Icons.Default.Settings),
+                        Triple(Routes.DOWNLOADS, "Downloads", Icons.Default.Download),
+                        Triple(Routes.SETTINGS, "Settings", Icons.Default.Info),
                     )
                     items.forEach { (route, label, icon) ->
                         NavigationBarItem(
@@ -308,6 +311,22 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                         playlistTrack = track
                         playlistDialogOpen = true
                     },
+                    onDownload = { track ->
+                        val downloadManager = repo.downloadManager
+                        val key = downloadManager.makeDownloadKey(track.title, track.artist)
+                        if (!downloadManager.isDownloading(track.title, track.artist)) {
+                            scope.launch {
+                                downloadManager.downloadTrack(
+                                    title = track.title,
+                                    artist = track.artist,
+                                    trackId = track.id,
+                                    album = track.album,
+                                    artworkUrl = track.artworkUrl,
+                                    durationMs = track.durationMs,
+                                )
+                            }
+                        }
+                    },
                     onViewArtist = { track ->
                         searchVm.onQuery(track.artist)
                     },
@@ -365,6 +384,11 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                     onPlay = { tracks, i ->
                         scope.launch { controller.play(tracks, i) }
                     },
+                )
+            }
+            composable(Routes.DOWNLOADS) {
+                DownloadsScreen(
+                    onBack = { nav.popBackStack() },
                 )
             }
             composable(Routes.SETTINGS) {

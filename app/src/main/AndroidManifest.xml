@@ -47,6 +47,13 @@
         <receiver
             android:name=".ui.update.UpdateDismissReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".data.download.DownloadCancelReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.howdy.echowave.action.CANCEL_DOWNLOAD" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

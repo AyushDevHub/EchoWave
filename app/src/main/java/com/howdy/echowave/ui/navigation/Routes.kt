@@ -12,6 +12,7 @@ object Routes {
     const val LISTENING_SUMMARY = "listening_summary"
     const val ECHO_THIS = "echo_this"
     const val CHARTS = "charts"
+    const val DOWNLOADS = "downloads"
     const val ONBOARDING = "onboarding"
     const val ONBOARDING_EDIT = "onboarding_edit"
     const val ALBUM = "album"
