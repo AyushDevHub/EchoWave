@@ -144,17 +144,6 @@ class InnerTubeStreamResolver(
                 "poTokenPresent=${info.poToken != null} " +
                 "potAttached=${info.url.contains("pot=")}",
         )
-        try {
-            val uri = android.net.Uri.parse(info.url)
-            android.util.Log.d(
-                "EchoWaveResolve",
-                "resolve OK trackId=$trackId via=$label mime=${info.mimeType} " +
-                    "host=${uri.host} hasSig=${uri.getQueryParameter("sig") != null} " +
-                    "hasN=${uri.getQueryParameter("n") != null} " +
-                    "params=${uri.queryParameterNames.sorted()}",
-            )
-        } catch (_: Exception) {
-        }
     }
 }
 
