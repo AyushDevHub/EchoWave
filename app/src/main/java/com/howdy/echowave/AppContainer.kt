@@ -124,6 +124,14 @@ class AppContainer(ctx: Context) {
     }
 
     val localAudioRepo: LocalAudioRepository by lazy { LocalAudioRepositoryImpl(appCtx) }
+    val downloadManager by lazy {
+        com.howdy.echowave.data.download.TrackDownloadManager(
+            context = appCtx,
+            streamResolver = streamResolver,
+            downloadedTrackDao = db.downloadedTrackDao(),
+            applicationScope = scope,
+        )
+    }
     val releaseUpdateRepo by lazy {
         com.howdy.echowave.data.remote.update.ReleaseUpdateRepository(appCtx)
     }
