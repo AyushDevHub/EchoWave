@@ -16,4 +16,4 @@ jobs:
           java-version: 17
       # gradlew loses its exec bit on Windows checkouts; guarantee it here.
       - run: chmod +x gradlew
-      - run: ./gradlew assembleDebug test --console=plain
+      - run: ./gradlew assembleDebug test lint --console=plain
