@@ -61,8 +61,8 @@ android {
         // Donor parity (Echo-Music minSdk 26): java.util.Base64 in JsCodec needs API 26+.
         minSdk = 26
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.0.5"
         buildConfigField("String", "GITHUB_REPO_OWNER", "\"AyushDevHub\"")
         buildConfigField("String", "GITHUB_REPO_NAME", "\"EchoWave\"")
         buildConfigField("String", "INNERTUBE_API_KEY", "\"${apiProperties.getProperty("INNERTUBE_API_KEY", "")}\"")
