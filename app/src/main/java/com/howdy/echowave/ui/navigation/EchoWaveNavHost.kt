@@ -25,10 +25,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -47,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -59,7 +62,6 @@ import com.howdy.echowave.playback.PlaybackController
 import com.howdy.echowave.ui.discover.ChartsScreen
 import com.howdy.echowave.ui.discover.AlbumDetailScreen
 import com.howdy.echowave.ui.discover.DiscoverViewModel
-import com.howdy.echowave.ui.downloads.DownloadsScreen
 import com.howdy.echowave.ui.home.HomeScreen
 import com.howdy.echowave.ui.library.LibraryScreen
 import com.howdy.echowave.ui.library.AddToPlaylistDialog
@@ -176,11 +178,10 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                     tonalElevation = 0.dp,
                 ) {
                     val items = listOf(
-                        Triple(Routes.HOME, "Home", Icons.Default.Add),
+                        Triple(Routes.HOME, "Home", Icons.Default.Home),
                         Triple(Routes.SEARCH, "Search", Icons.Default.Search),
                         Triple(Routes.LIBRARY, "Library", Icons.Default.LibraryMusic),
-                        Triple(Routes.DOWNLOADS, "Downloads", Icons.Default.Download),
-                        Triple(Routes.SETTINGS, "Settings", Icons.Default.Info),
+                        Triple(Routes.SETTINGS, "Settings", Icons.Default.Settings),
                     )
                     items.forEach { (route, label, icon) ->
                         NavigationBarItem(
@@ -211,7 +212,18 @@ fun EchoWaveNavHost(controller: PlaybackController) {
         NavHost(
             nav,
             startDestination = if (onboardingDone == true) Routes.HOME else Routes.ONBOARDING,
-            modifier = Modifier.padding(padding),
+            // The player's waveform bleeds to the physical bottom edge; every other
+            // route keeps the scaffold's navigation-bar inset.
+            modifier = Modifier.padding(
+                start = padding.calculateLeftPadding(LocalLayoutDirection.current),
+                top = padding.calculateTopPadding(),
+                end = padding.calculateRightPadding(LocalLayoutDirection.current),
+                bottom = if (entry?.destination?.route == Routes.NOW_PLAYING) {
+                    0.dp
+                } else {
+                    padding.calculateBottomPadding()
+                },
+            ),
             enterTransition = {
                 fadeIn(tween(280)) + slideInHorizontally(tween(280)) { it / 20 } + scaleIn(tween(280), initialScale = 0.98f)
             },
@@ -386,9 +398,12 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                     },
                 )
             }
-            composable(Routes.DOWNLOADS) {
-                DownloadsScreen(
+            composable(Routes.ECHO_THIS) {
+                EchoThisScreen(
+                    seed = state.currentTrack,
                     onBack = { nav.popBackStack() },
+                    recommend = { seed -> controller.recommendations(seed) },
+                    onAddToQueue = { track -> controller.appendToQueue(listOf(track)) },
                 )
             }
             composable(Routes.SETTINGS) {
@@ -408,18 +423,10 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                     settingsRepository = repo.settingsRepo,
                 )
             }
-            composable(Routes.ECHO_THIS) {
-                EchoThisScreen(
-                    seed = state.currentTrack,
-                    onBack = { nav.popBackStack() },
-                    recommend = { seed -> controller.recommendations(seed) },
-                    onAddToQueue = { track -> controller.appendToQueue(listOf(track)) },
-                )
-            }
             composable(Routes.SETTINGS_APPEARANCE) { AppearanceScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.SETTINGS_PLAYBACK) { PlaybackSettingsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.SETTINGS_ABOUT) {
-                AboutSettingsScreen(onBack = { nav.popBackStack() }, updateViewModel = updateViewModel)
+                AboutSettingsScreen(onBack = { nav.popBackStack() })
             }
             composable(Routes.NOW_PLAYING) {
                 val current = state.currentTrack
@@ -434,7 +441,6 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                     onSeek = controller::seekTo,
                     onShuffle = controller::setShuffle,
                     onRepeat = controller::setRepeat,
-                    onVolume = controller::setVolume,
                     onRetry = {
                         val s = controller.state.value
                         if (s.queue.isNotEmpty() && s.queueIndex in s.queue.indices) {
@@ -464,6 +470,24 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                     onAddToPlaylist = { id ->
                         val t = current ?: return@NowPlayingScreen
                         scope.launch { repo.libraryRepo.addToPlaylist(id, t) }
+                    },
+                    onDownload = {
+                        val track = current
+                        if (track != null) {
+                            val downloadManager = repo.downloadManager
+                            if (!downloadManager.isDownloading(track.title, track.artist)) {
+                                scope.launch {
+                                    downloadManager.downloadTrack(
+                                        title = track.title,
+                                        artist = track.artist,
+                                        trackId = track.id,
+                                        album = track.album,
+                                        artworkUrl = track.artworkUrl,
+                                        durationMs = track.durationMs,
+                                    )
+                                }
+                            }
+                        }
                     },
                     lyrics = currentLyrics,
                     onRetryLyrics = { lyricsVm.load(current, forceRefresh = true) },

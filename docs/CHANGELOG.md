@@ -35,6 +35,8 @@ Published as a signed GitHub APK release. The existing provider-authorization an
 
 ## Unreleased
 
+- Reworked Now Playing with centered track information and lyrics, four circular track actions, and layered animated water waves at the bottom edge. The in-app volume slider was removed; use the device volume keys.
+
 ## 1.0.1 (2026-10-10)
 
 - Expanded discovery with typed search filters, album detail track lists, browse collections, and seed-based radio autoplay from a selected song.

@@ -42,7 +42,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +61,6 @@ import com.howdy.echowave.data.local.FontChoice
 import com.howdy.echowave.data.local.SettingsRepository
 import com.howdy.echowave.data.local.ThemePreset
 import com.howdy.echowave.ui.components.AppLogo
-import com.howdy.echowave.data.remote.update.GitHubReleaseChecker
 
 @Composable
 fun SettingsScreen(
@@ -92,12 +90,12 @@ fun SettingsScreen(
             .padding(horizontal = 18.dp),
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineLarge,
-            modifier = Modifier.padding(top = 4.dp, bottom = 22.dp))
+            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
 
-        Surface(shape = RoundedCornerShape(20.dp),
+        Surface(shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
             modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 14.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp)) {
                 SettingsNavRow("Appearance", Icons.Default.Palette, onOpenAppearance)
                 androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                 SettingsNavRow("Playback", Icons.Default.GraphicEq, onOpenPlayback)
@@ -112,12 +110,12 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
         SettingsSectionTitle("Your taste", Icons.Default.MusicNote)
-        Surface(shape = RoundedCornerShape(20.dp),
+        Surface(shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
             modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(12.dp)) {
                 Text(
                     if (displayName.isNotBlank()) displayName else "No name set",
                     style = MaterialTheme.typography.titleMedium,
@@ -134,13 +132,13 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text("Personalize recommendations", style = MaterialTheme.typography.bodyLarge)
@@ -168,18 +166,18 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
         SettingsSectionTitle("A personal welcome", Icons.Default.Info)
-        Surface(shape = RoundedCornerShape(24.dp),
+        Surface(shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
             modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Show a hello on opening", Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = greetingEnabled, onCheckedChange = vm::setGreetingEnabled)
             }
         }
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(20.dp))
 
         if (showResetDnaConfirmation) {
             AlertDialog(
@@ -220,29 +218,29 @@ fun AppearanceScreen(
     val themePreset by vm.themePreset.collectAsState()
     val fontChoice by vm.fontChoice.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings")
             }
             Text("Appearance", style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(start = 4.dp))
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
         SettingsSectionTitle("Palette", Icons.Default.Palette)
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(12.dp)) {
                 ThemePreset.entries.toList().chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                         row.forEach { option ->
                             val selected = themePreset == option
                             Surface(
                                 onClick = { vm.setThemePreset(option) },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                                 else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary
@@ -250,7 +248,7 @@ fun AppearanceScreen(
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp)) {
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
                                     Box(Modifier.size(18.dp).clip(CircleShape)
                                         .background(Color(option.primary.toInt())))
                                     Text(option.label, style = MaterialTheme.typography.labelMedium,
@@ -264,27 +262,27 @@ fun AppearanceScreen(
             }
         }
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(16.dp))
         SettingsSectionTitle("Font", Icons.Default.TextFields)
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(12.dp)) {
                 FontChoice.entries.forEach { option ->
                     val selected = fontChoice == option
                     Surface(
                         onClick = { vm.setFontChoice(option) },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                         else MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp)) {
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) {
                             Text("Ag", style = MaterialTheme.typography.titleLarge,
                                 modifier = Modifier.padding(end = 12.dp),
                                 color = if (selected) MaterialTheme.colorScheme.primary
@@ -299,7 +297,7 @@ fun AppearanceScreen(
                 }
             }
         }
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(20.dp))
     }
 }
 
@@ -314,7 +312,7 @@ fun PlaybackSettingsScreen(
 ) {
     var showStyleInfo by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings")
             }
@@ -323,25 +321,25 @@ fun PlaybackSettingsScreen(
         }
         Spacer(Modifier.height(8.dp))
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                 SettingInfoRow("Gapless playback", "", Icons.Default.Bolt)
                 androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                 SettingInfoRow("Audio quality", "", Icons.Default.GraphicEq)
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Text("Player", style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Classic", style = MaterialTheme.typography.bodyLarge)
@@ -360,30 +358,14 @@ fun PlaybackSettingsScreen(
             text = { Text("Artwork glow with synced, word-timed lyrics. Lyrics highlight each word as it plays when word timing is available.") },
             confirmButton = { TextButton(onClick = { showStyleInfo = false }) { Text("Done") } },
         )
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(20.dp))
     }
 }
 
 @Composable
-fun AboutSettingsScreen(onBack: () -> Unit, updateViewModel: com.howdy.echowave.ui.update.UpdateViewModel) {
+fun AboutSettingsScreen(onBack: () -> Unit) {
     val uri = LocalUriHandler.current
     val context = LocalContext.current
-    val appContainer = remember(context) { (context.applicationContext as EchoWaveApp).container }
-    val updateResult by updateViewModel.status.collectAsState()
-    val launches by appContainer.usageCounterRepo.launches.collectAsState(initial = 0L)
-    val lastLaunchAt by appContainer.usageCounterRepo.lastLaunchAt.collectAsState(initial = 0L)
-    val usageCounterOptOut by appContainer.settingsRepo.usageCounterOptOut.collectAsState(initial = false)
-    val scope = rememberCoroutineScope()
-    var apkDownloads by remember { mutableStateOf<Int?>(null) }
-    var statsFailed by remember { mutableStateOf(false) }
-    var statsRetry by remember { mutableStateOf(0) }
-    androidx.compose.runtime.LaunchedEffect(statsRetry) {
-        apkDownloads = null
-        statsFailed = false
-        runCatching { GitHubReleaseChecker.latestApkDownloadCount() }
-            .onSuccess { apkDownloads = it }
-            .onFailure { statsFailed = true }
-    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
@@ -394,7 +376,7 @@ fun AboutSettingsScreen(onBack: () -> Unit, updateViewModel: com.howdy.echowave.
         }
         Spacer(Modifier.height(8.dp))
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
             modifier = Modifier.fillMaxWidth(),
@@ -424,51 +406,6 @@ fun AboutSettingsScreen(onBack: () -> Unit, updateViewModel: com.howdy.echowave.
                     Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(bottom = 12.dp))
-                    Text("App launches on this device: $launches",
-                        style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        if (lastLaunchAt > 0L) "Last launch: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastLaunchAt))}"
-                        else "Last launch: not recorded",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Disable local launch counter", style = MaterialTheme.typography.bodyMedium)
-                            Text("This count stays on this device.", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = usageCounterOptOut, onCheckedChange = { disabled ->
-                            scope.launch { appContainer.settingsRepo.setUsageCounterOptOut(disabled) }
-                        })
-                    }
-                    Text(
-                        "This is a local count, not a project-wide install or usage statistic.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    Text(
-                        "Latest APK downloads: ${apkDownloads?.toString() ?: if (statsFailed) "Unavailable" else "Loading…"}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (statsFailed) {
-                        TextButton(onClick = { statsRetry++ }) { Text("Retry stats") }
-                    } else {
-                        Text(
-                            "GitHub download total only; installs and active users are not counted.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-                        )
-                    }
-                    AboutLink("Project on GitHub", Icons.AutoMirrored.Filled.OpenInNew) {
-                        uri.openUri(SettingsRepository.GITHUB_URL)
-                    }
                     Text("Developer", style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
                     Text("Ayush Kumar Shaw · Developer", style = MaterialTheme.typography.bodyMedium,
@@ -490,16 +427,6 @@ fun AboutSettingsScreen(onBack: () -> Unit, updateViewModel: com.howdy.echowave.
                     }
                     Text("Updates", style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-                    val updateLabel = when (val result = updateResult) {
-                        com.howdy.echowave.data.remote.update.UpdateCheckResult.Checking -> "Checking for updates…"
-                        is com.howdy.echowave.data.remote.update.UpdateCheckResult.Failure -> "Update check failed. Try again."
-                        is com.howdy.echowave.data.remote.update.UpdateCheckResult.Success -> result.release
-                            ?.let { "Version ${it.version} is available" } ?: "EchoWave is up to date"
-                    }
-                    Text(updateLabel, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { updateViewModel.check(force = true) }) { Text("Check for updates") }
-                    TextButton(onClick = { updateViewModel.showWhatsNew() }) { Text("What's New") }
                     AboutLink("GitHub releases", Icons.AutoMirrored.Filled.OpenInNew) {
                         uri.openUri("https://github.com/AyushDevHub/EchoWave/releases")
                     }

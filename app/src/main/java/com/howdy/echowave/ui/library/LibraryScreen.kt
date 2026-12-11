@@ -2,6 +2,8 @@ package com.howdy.echowave.ui.library
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -18,8 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -45,16 +48,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.howdy.echowave.EchoWaveApp
+import com.howdy.echowave.data.download.DownloadProgress
+import com.howdy.echowave.data.download.TrackDownloadManager
 import com.howdy.echowave.domain.model.Playlist
 import com.howdy.echowave.domain.model.Track
+import com.howdy.echowave.ui.components.TrackArtwork
 import com.howdy.echowave.ui.components.TrackRow
 
 @Composable
@@ -71,12 +81,30 @@ fun LibraryScreen(
     val history by vm.history.collectAsState()
     val playlists by vm.playlists.collectAsState()
     val localAudio by vm.localAudio.collectAsState()
+    val container = (LocalContext.current.applicationContext as EchoWaveApp).container
+    val downloadManager = container.downloadManager
+    val downloads by downloadManager.downloads.collectAsState(emptyMap())
     var showCreate by remember { mutableStateOf(false) }
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var deletingLocalTrack by remember { mutableStateOf<Track?>(null) }
     var newName by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { vm.refresh() }
     LaunchedEffect(Unit) { vm.refreshLocalAudio() }
+    // When a download finishes, re-scan local audio so the completed track appears in the On Device list.
+    var seenCompletedKeys by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(Unit) {
+        downloadManager.downloads.collect { downloadsMap ->
+            val completedKeys = downloadsMap.values
+                .filter { it.isFinished }
+                .map { it.key }
+                .toSet()
+            val newlyCompleted = completedKeys - seenCompletedKeys
+            if (newlyCompleted.isNotEmpty()) {
+                seenCompletedKeys += newlyCompleted
+                vm.refreshLocalAudio()
+            }
+        }
+    }
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         vm.importLocalAudio(uris.map { it.toString() })
     }
@@ -174,7 +202,7 @@ fun LibraryScreen(
                         LibraryRowDivider()
                     }
                 }
-                LibrarySection.ON_DEVICE -> {
+                LibrarySection.DOWNLOADS -> {
                     item(key = "local-audio-import") {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Button(
@@ -206,23 +234,58 @@ fun LibraryScreen(
                             }
                         }
                     }
+                    val activeDownloads = downloads.values.filter { !it.isFinished && it.error == null }
+                    // Active downloads at the top, independent of the file scan.
+                    activeDownloads.forEach { progress ->
+                        item(key = "download-${progress.key}") {
+                            DownloadProgressRow(
+                                progress = progress,
+                                onCancel = { downloadManager.cancelDownload(progress.key) },
+                            )
+                        }
+                    }
                     when {
                         localAudio.loading -> item(key = "local-audio-loading") {
                             CircularProgressIndicator(Modifier.padding(28.dp))
                         }
-                        localAudio.tracks.isEmpty() -> item(key = "local-audio-empty") {
+                        localAudio.tracks.isEmpty() && activeDownloads.isEmpty() -> item(key = "local-audio-empty") {
                             LibraryEmptyState("No offline audio yet", "Add audio files you own or have permission to use.")
                         }
                         else -> items(localAudio.tracks, key = { it.id }) { track ->
-                            TrackRow(
-                                track = track,
-                                onClick = { onPlay(localAudio.tracks, localAudio.tracks.indexOf(track)) },
-                                trailing = {
-                                    IconButton(onClick = { deletingLocalTrack = track }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Remove ${track.title} from this device")
-                                    }
-                                },
-                            )
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    .clickable { onPlay(localAudio.tracks, localAudio.tracks.indexOf(track)) }
+                                    .background(MaterialTheme.colorScheme.surface),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(48.dp).clip(CircleShape)) {
+                                    TrackArtwork(
+                                        url = track.artworkUrl,
+                                        description = "Artwork for ${track.title}",
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                    Text(
+                                        track.title,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    Text(
+                                        "${track.artist}${track.album?.let { " • $it" } ?: ""}",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { deletingLocalTrack = track }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Remove ${track.title} from this device")
+                                }
+                            }
                             LibraryRowDivider()
                         }
                     }
@@ -273,7 +336,7 @@ fun LibraryScreen(
 }
 
 private enum class LibrarySection(val label: String) {
-    PLAYLISTS("Playlists"), FAVORITES("Favorites"), HISTORY("History"), ON_DEVICE("On device"),
+    PLAYLISTS("Playlists"), FAVORITES("Favorites"), HISTORY("History"), DOWNLOADS("On device"),
 }
 
 @Composable
@@ -292,6 +355,74 @@ private fun LibraryRowDivider() {
         Modifier.padding(start = 78.dp, end = 16.dp),
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
     )
+}
+
+@Composable
+private fun DownloadProgressRow(
+    progress: DownloadProgress,
+    onCancel: () -> Unit,
+) {
+    val percent = progress.progressPercent.coerceIn(0, 100)
+    val progressColor = MaterialTheme.colorScheme.primary
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            TrackArtwork(
+                url = progress.artworkUrl,
+                description = "Artwork for ${progress.title}",
+                modifier = Modifier.size(40.dp).clip(CircleShape),
+            )
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = 2.dp.toPx()
+                val ringSize = (size.width - stroke).coerceAtLeast(0f)
+                drawArc(
+                    color = Color.White.copy(alpha = 0.22f),
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(ringSize, ringSize),
+                    style = DrawStroke(width = stroke),
+                )
+                drawArc(
+                    color = progressColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * (percent / 100f),
+                    useCenter = false,
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(ringSize, ringSize),
+                    style = DrawStroke(width = stroke),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                progress.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                progress.artist,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            "${percent}%",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+        IconButton(onClick = onCancel) {
+            Icon(Icons.Default.Delete, contentDescription = "Cancel download")
+        }
+    }
 }
 
 @Composable

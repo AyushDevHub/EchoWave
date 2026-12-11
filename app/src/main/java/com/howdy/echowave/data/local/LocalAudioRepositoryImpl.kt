@@ -19,17 +19,55 @@ import java.util.UUID
  * Copies user-selected audio into app-specific external Music storage. Android removes
  * this directory when EchoWave is uninstalled. Audio bytes are never stored in Room.
  */
-class LocalAudioRepositoryImpl(context: Context) : LocalAudioRepository {
+class LocalAudioRepositoryImpl(
+    context: Context,
+    private val downloadedTrackDao: DownloadedTrackDao? = null,
+) : LocalAudioRepository {
     private val appContext = context.applicationContext
 
     override suspend fun tracks(): List<Track> = withContext(Dispatchers.IO) {
+        val roomTrackMap = downloadedTrackDao?.getAllList()?.associateBy { File(it.filePath).absolutePath } ?: emptyMap()
         audioDirectory().listFiles()
             .orEmpty()
             .asSequence()
-            .filter { it.isFile && it.extension.lowercase() in SUPPORTED_EXTENSIONS }
+            .filter { it.isFile && it.extension.lowercase() in SUPPORTED_EXTENSIONS && it.length() > 0L }
             .sortedBy { it.name.lowercase() }
-            .mapNotNull(::toTrack)
+            .mapNotNull { toTrack(it, roomTrackMap) }
             .toList()
+    }
+
+    private fun toTrack(file: File, roomTracks: Map<String, DownloadedTrackEntity>): Track? {
+        if (!file.isFile) return null
+        val roomTrack = roomTracks[file.absolutePath]
+        val retriever = MediaMetadataRetriever()
+        val metadata = try {
+            retriever.setDataSource(file.absolutePath)
+            Metadata(
+                title = roomTrack?.title ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
+                artist = roomTrack?.artist ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST),
+                album = roomTrack?.album ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
+                durationMs = roomTrack?.durationMs
+                    ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull(),
+            )
+        } catch (_: Exception) {
+            Metadata(
+                title = roomTrack?.title,
+                artist = roomTrack?.artist,
+                album = roomTrack?.album,
+                durationMs = roomTrack?.durationMs,
+            )
+        } finally {
+            runCatching { retriever.release() }
+        }
+        return Track(
+            id = LocalAudioRepository.TRACK_ID_PREFIX + file.name,
+            title = metadata?.title?.takeIf(String::isNotBlank) ?: roomTrack?.title?.takeIf(String::isNotBlank) ?: file.nameWithoutExtension,
+            artist = metadata?.artist?.takeIf(String::isNotBlank) ?: roomTrack?.artist?.takeIf(String::isNotBlank) ?: "Unknown artist",
+            album = metadata?.album?.takeIf(String::isNotBlank),
+            durationMs = metadata?.durationMs?.takeIf { it > 0L },
+            artworkUrl = roomTrack?.artworkUrl,
+            source = LOCAL_SOURCE,
+        )
     }
 
     override suspend fun importFrom(uri: String): Track = withContext(Dispatchers.IO) {
@@ -44,6 +82,8 @@ class LocalAudioRepositoryImpl(context: Context) : LocalAudioRepository {
         if (!directory.exists() && !directory.mkdirs()) {
             throw IllegalStateException("EchoWave could not create its music folder.")
         }
+
+        val roomTrackMap = downloadedTrackDao?.getAllList()?.associateBy { File(it.filePath).absolutePath } ?: emptyMap()
 
         val baseName = displayName.substringBeforeLast('.', displayName)
             .sanitizeFileName()
@@ -62,7 +102,7 @@ class LocalAudioRepositoryImpl(context: Context) : LocalAudioRepository {
             if (destination.length() == 0L) {
                 throw IllegalArgumentException("The selected audio file is empty.")
             }
-            toTrack(destination)
+            toTrack(destination, roomTrackMap)
                 ?: throw IllegalArgumentException("EchoWave could not read this audio file.")
         } catch (error: Exception) {
             destination.delete()
@@ -106,32 +146,6 @@ class LocalAudioRepositoryImpl(context: Context) : LocalAudioRepository {
         return fromProvider?.takeIf(String::isNotBlank)
             ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf(String::isNotBlank)
             ?: "Audio"
-    }
-
-    private fun toTrack(file: File): Track? {
-        if (!file.isFile) return null
-        val retriever = MediaMetadataRetriever()
-        val metadata = try {
-            retriever.setDataSource(file.absolutePath)
-            Metadata(
-                title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
-                artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST),
-                album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
-                durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull(),
-            )
-        } catch (_: Exception) {
-            null
-        } finally {
-            runCatching { retriever.release() }
-        }
-        return Track(
-            id = LocalAudioRepository.TRACK_ID_PREFIX + file.name,
-            title = metadata?.title?.takeIf(String::isNotBlank) ?: file.nameWithoutExtension,
-            artist = metadata?.artist?.takeIf(String::isNotBlank) ?: "Unknown artist",
-            album = metadata?.album?.takeIf(String::isNotBlank),
-            durationMs = metadata?.durationMs?.takeIf { it > 0L },
-            source = LOCAL_SOURCE,
-        )
     }
 
     private data class Metadata(

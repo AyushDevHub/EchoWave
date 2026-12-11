@@ -84,15 +84,15 @@ fun EchoThisScreen(
 
     Box(Modifier.fillMaxSize()) {
       Box(
-          Modifier.align(Alignment.TopEnd).padding(top = 30.dp, end = 40.dp)
-              .size(220.dp).blur(72.dp)
+          Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 32.dp)
+              .size(180.dp).blur(56.dp)
               .background(Brush.radialGradient(listOf(
                   MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), Color.Transparent,
               )), CircleShape),
       )
       Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
@@ -141,14 +141,14 @@ fun EchoThisScreen(
             }
             else -> LazyColumn(
                 Modifier.weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(tracks, key = { it.track.id }) { recommendation ->
                     val track = recommendation.track
                     val added = track.id in addedIds
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)),
                         modifier = Modifier.fillMaxWidth(),
@@ -159,22 +159,22 @@ fun EchoThisScreen(
                                     onAddToQueue(track)
                                     addedIds = addedIds + track.id
                                 }
-                            }.padding(horizontal = 10.dp, vertical = 9.dp),
+                            }.padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             TrackArtwork(track.artworkUrl, "Artwork for ${track.title}",
-                                Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)))
-                            Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
+                                Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)))
+                            Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp)) {
                                 Text(track.title, style = MaterialTheme.typography.bodyLarge,
                                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 Text(track.artist, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
-                            IconButton(onClick = { selectedExplanation = recommendation }, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = { selectedExplanation = recommendation }, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Default.Info, contentDescription = "Why ${track.title}",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp))
+                                    modifier = Modifier.size(18.dp))
                             }
                             IconButton(
                                 onClick = {
@@ -184,7 +184,7 @@ fun EchoThisScreen(
                                     }
                                 },
                                 enabled = !added,
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(36.dp),
                             ) {
                                 Icon(if (added) Icons.Default.Check else Icons.Default.Add,
                                     contentDescription = if (added) "Added" else "Add ${track.title} to queue",

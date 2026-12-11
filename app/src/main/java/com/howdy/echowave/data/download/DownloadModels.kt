@@ -11,6 +11,7 @@ data class DownloadProgress(
     val isWaitingForConnection: Boolean = false,
     val isFinished: Boolean = false,
     val error: String? = null,
+    val artworkUrl: String? = null,
 )
 
 /** Terminal state of a download. */

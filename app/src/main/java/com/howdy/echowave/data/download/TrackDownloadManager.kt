@@ -164,7 +164,7 @@ class TrackDownloadManager(
 
         val notifId = key.hashCode()
         updateProgress(
-            DownloadProgress(key = key, title = title, artist = artist, progressPercent = 0),
+            DownloadProgress(key = key, title = title, artist = artist, progressPercent = 0, artworkUrl = artworkUrl),
         )
         runCatching {
             showDownloadNotification(notifId, key, title, artist, 0, false, "Preparing download...")
@@ -179,6 +179,7 @@ class TrackDownloadManager(
                         DownloadProgress(
                             key = key, title = title, artist = artist,
                             error = result.message ?: "Stream resolution failed.",
+                            artworkUrl = artworkUrl,
                         ),
                     )
                     runCatching {
@@ -215,6 +216,7 @@ class TrackDownloadManager(
                                 progressPercent = progress,
                                 bytesDownloaded = downloadedBytes,
                                 totalBytes = total,
+                                artworkUrl = artworkUrl,
                             ),
                         )
                     }
@@ -245,6 +247,7 @@ class TrackDownloadManager(
                             bytesDownloaded = destinationFile!!.length(),
                             totalBytes = destinationFile!!.length(),
                             isFinished = true,
+                            artworkUrl = artworkUrl,
                         ),
                     )
                     runCatching {
@@ -259,6 +262,7 @@ class TrackDownloadManager(
                 DownloadProgress(
                     key = key, title = title, artist = artist,
                     error = e.message ?: "Download failed.",
+                    artworkUrl = artworkUrl,
                 ),
             )
             runCatching {
