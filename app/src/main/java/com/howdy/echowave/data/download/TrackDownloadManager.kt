@@ -9,6 +9,13 @@ import com.howdy.echowave.domain.repository.LocalAudioRepository
 import com.howdy.echowave.domain.source.StreamInfo
 import com.howdy.echowave.domain.source.StreamResolver
 import kotlinx.coroutines.CoroutineScope
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.math.min
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -17,10 +24,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.UUID
@@ -51,6 +62,16 @@ class TrackDownloadManager(
         .readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(10, TimeUnit.MINUTES)
         .build()
+
+    /** Browser User-Agent sent on download requests so googlevideo doesn't throttle the stream. */
+    internal val DOWNLOAD_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
+
+    /** Number of parallel range chunks for googlevideo/YouTube downloads. */
+    internal val PARALLEL_YOUTUBE_PARTS = 4
+
+    /** Range chunk size for parallel YouTube downloads. */
+    internal val YOUTUBE_RANGE_BYTES = 512L * 1024
 
     internal val activeKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     internal val activeJobs = ConcurrentHashMap<String, Job>()
@@ -202,23 +223,74 @@ class TrackDownloadManager(
                     }
 
                     // 2. Download the bytes.
-                    downloadSingleStream(
-                        downloadKey = key,
-                        url = streamInfo.url,
-                        target = destinationFile!!,
-                        expectedContentLength = null,
-                    ) { downloadedBytes, totalBytes ->
-                        val total = totalBytes.takeIf { it > 0L } ?: -1L
-                        val progress = if (total > 0L) ((downloadedBytes * 100) / total).toInt().coerceIn(0, 100) else 0
-                        updateProgress(
-                            DownloadProgress(
-                                key = key, title = title, artist = artist,
-                                progressPercent = progress,
-                                bytesDownloaded = downloadedBytes,
-                                totalBytes = total,
-                                artworkUrl = artworkUrl,
-                            ),
-                        )
+                    // 2. Download the bytes. Googlevideo/YouTube streams use parallel
+                    // range downloads (up to 4 x 512 KB chunks) so a throttled or
+                    // stalled single socket can't drag a song out to minutes.
+                    val downloadHeaders = mapOf("User-Agent" to DOWNLOAD_USER_AGENT)
+                    val dlUrl = streamInfo.url
+                    if (isGoogleVideoUrl(dlUrl)) {
+                        val knownLength = probeContentLength(dlUrl, downloadHeaders)
+                        if (knownLength != null) {
+                            downloadInRanges(
+                                url = dlUrl,
+                                target = destinationFile!!,
+                                headers = downloadHeaders,
+                                totalLength = knownLength,
+                                rangeSize = YOUTUBE_RANGE_BYTES,
+                                downloadKey = key,
+                                onProgress = { downloadedBytes, totalBytes ->
+                                    val total = totalBytes.takeIf { it > 0L } ?: -1L
+                                    val progress = if (total > 0L) ((downloadedBytes * 100) / total).toInt().coerceIn(0, 100) else 0
+                                    updateProgress(
+                                        DownloadProgress(
+                                            key = key, title = title, artist = artist,
+                                            progressPercent = progress,
+                                            bytesDownloaded = downloadedBytes,
+                                            totalBytes = total,
+                                            artworkUrl = artworkUrl,
+                                        ),
+                                    )
+                                },
+                            )
+                        } else {
+                            downloadSingleStream(
+                                downloadKey = key,
+                                url = dlUrl,
+                                target = destinationFile!!,
+                                expectedContentLength = null,
+                            ) { downloadedBytes, totalBytes ->
+                                val total = totalBytes.takeIf { it > 0L } ?: -1L
+                                val progress = if (total > 0L) ((downloadedBytes * 100) / total).toInt().coerceIn(0, 100) else 0
+                                updateProgress(
+                                    DownloadProgress(
+                                        key = key, title = title, artist = artist,
+                                        progressPercent = progress,
+                                        bytesDownloaded = downloadedBytes,
+                                        totalBytes = total,
+                                        artworkUrl = artworkUrl,
+                                    ),
+                                )
+                            }
+                        }
+                    } else {
+                        downloadSingleStream(
+                            downloadKey = key,
+                            url = dlUrl,
+                            target = destinationFile!!,
+                            expectedContentLength = null,
+                        ) { downloadedBytes, totalBytes ->
+                            val total = totalBytes.takeIf { it > 0L } ?: -1L
+                            val progress = if (total > 0L) ((downloadedBytes * 100) / total).toInt().coerceIn(0, 100) else 0
+                            updateProgress(
+                                DownloadProgress(
+                                    key = key, title = title, artist = artist,
+                                    progressPercent = progress,
+                                    bytesDownloaded = downloadedBytes,
+                                    totalBytes = total,
+                                    artworkUrl = artworkUrl,
+                                ),
+                            )
+                        }
                     }
 
                     // 3. Register in Room with a local-audio: ID so playback
@@ -282,6 +354,11 @@ class TrackDownloadManager(
         return if (file.createNewFile()) file else null
     }
 
+    /**
+     * Downloads [url] to [target] with a browser User-Agent, bounded retries on
+     * transient transfer failures, and resume-from-offset so a stalled socket
+     * doesn't force a full restart.
+     */
     private suspend fun downloadSingleStream(
         downloadKey: String,
         url: String,
@@ -289,9 +366,43 @@ class TrackDownloadManager(
         expectedContentLength: Long?,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
     ) {
-        val request = Request.Builder().url(url).build()
+        var attempt = 0
+        while (true) {
+            attempt++
+            try {
+                return downloadSingleStreamAttempt(
+                    downloadKey = downloadKey,
+                    url = url,
+                    target = target,
+                    expectedContentLength = expectedContentLength,
+                    onProgress = onProgress,
+                )
+            } catch (e: IOException) {
+                if (!isReconnectableTransferFailure(e) || attempt > 6) throw e
+                // Wait briefly and retry; a fresh resolve URL may be needed by the caller.
+                delay(1_000L * (1 shl (attempt - 1).coerceIn(0, 5)))
+            }
+        }
+    }
+
+    private suspend fun downloadSingleStreamAttempt(
+        downloadKey: String,
+        url: String,
+        target: File,
+        expectedContentLength: Long?,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
+    ) {
+        val resumeOffset = target.length().coerceAtLeast(0L)
+        val builder = Request.Builder().url(url)
+            .header("User-Agent", DOWNLOAD_USER_AGENT)
+            .header("Accept", "*/*")
+            .header("Accept-Encoding", "identity")
+        if (resumeOffset > 0L) {
+            builder.header("Range", "bytes=$resumeOffset-")
+        }
+        val request = builder.build()
         downloadClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
+            if (!response.isSuccessful && response.code != 206) {
                 throw java.io.IOException("HTTP ${response.code}")
             }
             val body = response.body
@@ -299,8 +410,9 @@ class TrackDownloadManager(
             val contentLength = body.contentLength()
             val totalBytes = if (contentLength != -1L) contentLength else expectedContentLength ?: -1L
 
-            FileOutputStream(target).use { output ->
-                var bytesRead = 0L
+            val append = resumeOffset > 0L
+            FileOutputStream(target, append).use { output ->
+                var bytesRead = resumeOffset
                 val buffer = ByteArray(64 * 1024)
                 var read: Int
                 while (true) {
@@ -313,6 +425,188 @@ class TrackDownloadManager(
                 output.flush()
             }
         }
+    }
+
+    internal fun isReconnectableTransferFailure(e: IOException): Boolean {
+        return generateSequence<Throwable>(e) { it.cause }
+            .take(8)
+            .any {
+                it is java.io.EOFException ||
+                    it is java.net.ConnectException ||
+                    it is java.net.NoRouteToHostException ||
+                    it is java.net.SocketException ||
+                    it is java.net.UnknownHostException ||
+                    it is java.io.InterruptedIOException
+            }
+    }
+
+    internal fun isGoogleVideoUrl(url: String): Boolean =
+        runCatching { URI(url).host.orEmpty() }.getOrDefault("").let { host ->
+            host == "googlevideo.com" || host.endsWith(".googlevideo.com")
+        }
+
+    /**
+     * Probes the total content length of a googlevideo URL via a 1-byte range request.
+     * Returns null if the server doesn't support resumable ranges.
+     */
+    private suspend fun probeContentLength(url: String, headers: Map<String, String>): Long? {
+        val builder = Request.Builder().url(url)
+        headers.forEach { (k, v) -> builder.header(k, v) }
+        builder.header("User-Agent", DOWNLOAD_USER_AGENT)
+            .header("Accept", "*/*")
+            .header("Accept-Encoding", "identity")
+            .header("Range", "bytes=0-0")
+        return downloadClient.newCall(builder.build()).execute().use { response ->
+            if (response.code != 206) return@use null
+            val range = response.header("Content-Range") ?: return@use null
+            val total = range.substringAfterLast("/").toLongOrNull()
+            if (total == null || total <= 0L) return@use null
+            total
+        }
+    }
+
+    private data class DownloadRange(val start: Long, val endInclusive: Long, val total: Long = -1L) {
+        val length: Long get() = endInclusive - start + 1
+    }
+
+    /**
+     * Downloads [totalLength] bytes as consecutive [rangeSize] ranges, up to
+     * [PARALLEL_YOUTUBE_PARTS] in flight, each written at its own offset and
+     * retried independently from the byte it reached.
+     */
+    private suspend fun downloadInRanges(
+        url: String,
+        target: File,
+        headers: Map<String, String>,
+        totalLength: Long,
+        rangeSize: Long,
+        downloadKey: String,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
+    ) = coroutineScope {
+        val ranges = generateSequence(0L) { it + rangeSize }
+            .takeWhile { it < totalLength }
+            .map { start -> DownloadRange(start, min(totalLength - 1L, start + rangeSize - 1L)) }
+            .toList()
+        val inFlight = Semaphore(PARALLEL_YOUTUBE_PARTS)
+        RandomAccessFile(target, "rw").use { it.setLength(totalLength) }
+
+        val downloadedBytes = java.util.concurrent.atomic.AtomicLong(0L)
+        val contentTypes = ranges.map { range ->
+            async { inFlight.withPermit {
+                var downloadedBytesInRange = 0L
+                var rangeAttempt = 0
+                while (true) {
+                    rangeAttempt++
+                    try {
+                        return@withPermit downloadRange(
+                            url = url,
+                            target = target,
+                            headers = headers,
+                            range = DownloadRange(range.start + downloadedBytesInRange, range.endInclusive),
+                            expectedTotal = totalLength,
+                            onBytesRead = { delta ->
+                                downloadedBytesInRange += delta
+                                onProgress(downloadedBytes.addAndGet(delta.toLong()), totalLength)
+                            },
+                        )
+                    } catch (e: IOException) {
+                        if (!isReconnectableTransferFailure(e) || rangeAttempt > 6) throw e
+                        delay(1_000L * (1 shl (rangeAttempt - 1).coerceIn(0, 5)))
+                    }
+                }
+            } }
+        }.awaitAll()
+
+        val finalLength = downloadedBytes.get()
+        if (finalLength != totalLength || target.length() != totalLength) {
+            throw java.io.IOException("Range download truncated: received $finalLength of $totalLength bytes")
+        }
+        RandomAccessFile(target, "rw").use { it.fd.sync() }
+    }
+
+    private suspend fun downloadRange(
+        url: String,
+        target: File,
+        headers: Map<String, String>,
+        range: DownloadRange,
+        expectedTotal: Long,
+        onBytesRead: (Int) -> Unit,
+    ): String = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+        val builder = Request.Builder().url(url)
+        headers.forEach { (k, v) -> builder.header(k, v) }
+        builder.header("User-Agent", DOWNLOAD_USER_AGENT)
+            .header("Accept", "*/*")
+            .header("Accept-Encoding", "identity")
+            .header("Range", "bytes=${range.start}-${range.endInclusive}")
+        val call = downloadClient.newCall(builder.build())
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
+                if (continuation.isActive) continuation.resumeWithException(error)
+            }
+
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                try {
+                    val contentType = response.use { currentResponse ->
+                        if (currentResponse.code != 206) {
+                            throw java.io.IOException("HTTP ${currentResponse.code}")
+                        }
+                        val parsedRange = currentResponse.header("Content-Range")
+                            ?.let { parseContentRange(it) }
+                            ?: throw java.io.IOException("Missing Content-Range for parallel download")
+                        if (parsedRange.start != range.start ||
+                            parsedRange.endInclusive != range.endInclusive ||
+                            parsedRange.total != expectedTotal
+                        ) {
+                            throw java.io.IOException("Mismatched Content-Range ${currentResponse.header("Content-Range")}")
+                        }
+                        val body = currentResponse.body
+                            ?: throw java.io.IOException("Empty range response body")
+                        val bodyLength = body.contentLength()
+                        if (bodyLength > 0L && bodyLength != range.length) {
+                            throw java.io.IOException("Range length mismatch: received $bodyLength of ${range.length} bytes")
+                        }
+                        RandomAccessFile(target, "rw").use { output ->
+                            output.seek(range.start)
+                            body.byteStream().use { input ->
+                                val buffer = ByteArray(64 * 1024)
+                                var remaining = range.length
+                                while (remaining > 0L) {
+                                    if (!continuation.isActive) throw java.util.concurrent.CancellationException("Download cancelled")
+                                    val read = try {
+                                        input.read(buffer, 0, min(buffer.size.toLong(), remaining).toInt())
+                                    } catch (error: java.io.IOException) {
+                                        throw java.io.IOException("Connection interrupted while reading audio", error)
+                                    }
+                                    if (read < 0) {
+                                        throw java.io.IOException("Range truncated with $remaining bytes remaining")
+                                    }
+                                    output.write(buffer, 0, read)
+                                    remaining -= read
+                                    onBytesRead(read)
+                                }
+                            }
+                        }
+                        currentResponse.header("Content-Type").orEmpty()
+                    }
+                    if (continuation.isActive) continuation.resume(contentType)
+                } catch (error: Exception) {
+                    if (continuation.isActive) continuation.resumeWithException(error)
+                }
+            }
+        })
+    }
+
+    private fun parseContentRange(header: String?): DownloadRange? {
+        val match = header?.trim()?.let { CONTENT_RANGE_PATTERN.matchEntire(it) } ?: return null
+        val start = match.groupValues[1].toLongOrNull() ?: return null
+        val endInclusive = match.groupValues[2].toLongOrNull() ?: return null
+        val total = match.groupValues[3].toLongOrNull() ?: return null
+        return DownloadRange(start, endInclusive, total)
+    }
+
+    companion object {
+        internal val CONTENT_RANGE_PATTERN = Regex("""bytes\s+(\d+)-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)
     }
 
     private fun updateProgress(progress: DownloadProgress) {
