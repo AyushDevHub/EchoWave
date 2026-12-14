@@ -21,6 +21,8 @@ Based on the current app source:
 | Fetched stream bytes | Avoid downloading the same portions again, including when seeking | Media3 disk LRU cache on device, maximum 500 MiB; entries may be evicted |
 | Audio files explicitly selected in the Library's On device tab | Provide offline playback for user-provided audio | Copied to the app-specific `Music/EchoWave/Downloads` directory (internal app-files fallback); audio bytes are not stored in Room and this feature does not upload them. Android removes app-specific files on uninstall. Backup/restore follows Android backup configuration. |
 | Local audio filenames and embedded tags | Display and identify imported files | Read locally through the system picker and media metadata reader; no broad shared-storage permission is requested |
+| Auto-downloaded audio files | Offline playback for tracks played to completion | Copied to app-specific `Music/EchoWave/Downloads` via the existing download manager; registered in Room with a `lastPlayedAtMs` timestamp. A song played to completion is promoted from temporary cache to a permanent download in place (no re-download). Permanent downloads are removed automatically 14 days after they were last played. Android removes app-specific files on uninstall. Backup/restore follows Android backup configuration. |
+| Auto-cached audio files | Temporary cache for first-play tracks (default on) | Copied to app-specific `Music/EchoWave/Downloads` via the existing download manager; registered in Room with a `cacheExpiresAtMs` timestamp set to 24 hours from cache time. Expired entries are deleted automatically on startup and periodically while the app is open (both file and Room row), even if auto-cache is later disabled. Android removes app-specific files on uninstall. |
 
 The app has no EchoWave account service, and no analytics or crash-reporting SDK is declared in the app module. Android backup is enabled. The provided backup-rule files contain no custom inclusion/exclusion policy, so do not promise that stored preferences or library data are excluded from device/cloud backup. Users can clear app storage or uninstall to reset local state; uninstall behavior depends on Android backup/restore settings.
 
@@ -52,6 +54,9 @@ The optional local launch counter is enabled by default and increments in DataSt
 - Clear listening history from Listening Summary. This deletes the shared local playback events and resets Music DNA; favorites and playlists are preserved.
 - Clear all app data through Android system settings to reset local app storage.
 - Import and remove user-authorized audio in Library → On device. Removing a row deletes its app-owned copy. Import only audio you own or have permission to store; this is not a provider download feature.
+- Songs played to completion move automatically from Cache to Downloads (same file, no re-download). Downloads not played for 14 days are removed automatically; Cache entries expire after 24 hours. These rules are always active.
+- A storage cap slider (1–3 GB) limits automatic offline behavior. When the cap is reached, auto-cache and auto-download pause; manual downloads still work and may exceed the cap. Usage falls back under the cap as cache expires and old downloads are removed, re-enabling automation.
+- Enable or disable **auto-cache** in Settings: when on (default on), songs are temporarily cached on first play so they can play fully even if the network cuts mid-song. Cache entries expire after 24 hours and are removed automatically.
 
 ## Before app-store distribution
 

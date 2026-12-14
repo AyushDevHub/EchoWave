@@ -67,6 +67,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -118,8 +119,6 @@ import com.howdy.echowave.domain.model.PlaybackState
 import com.howdy.echowave.domain.model.RepeatMode
 import com.howdy.echowave.ui.components.TrackArtwork
 import com.howdy.echowave.ui.components.TrackRow
-import kotlin.math.PI
-import kotlin.math.sin
 
 @Composable
 fun MiniPlayer(
@@ -244,6 +243,7 @@ fun NowPlayingScreen(
     lyrics: LyricsUiState = LyricsUiState(),
     onRetryLyrics: () -> Unit = {},
     onBack: () -> Unit = {},
+    onVolumeChange: (Float) -> Unit = {},
 ) {
     val lyricPositionMs by produceState(
         initialValue = state.positionMs,
@@ -353,6 +353,7 @@ fun NowPlayingScreen(
                 onOpenLyrics = { lyricsOpen = true },
                 onLyricTap = seekFromLyrics,
                 onRetryLyrics = onRetryLyrics,
+                onVolumeChange = onVolumeChange,
             )
         }
         }
@@ -504,6 +505,7 @@ private fun PlayerPage(
     onOpenLyrics: () -> Unit,
     onLyricTap: (Long) -> Unit,
     onRetryLyrics: () -> Unit,
+    onVolumeChange: (Float) -> Unit = {},
 ) {
     val track = state.currentTrack ?: return
     val navBarInset = with(LocalDensity.current) {
@@ -730,7 +732,20 @@ private fun PlayerPage(
             }
         }
         }
-
+        Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Slider(
+                value = state.volume,
+                onValueChange = { onVolumeChange(it) },
+                valueRange = 0f..1f,
+                steps = 20,
+                modifier = Modifier.width(200.dp),
+            )
+        }
         Spacer(Modifier.height(8.dp))
         WavyStrip(
             seed = track.id,
@@ -1180,20 +1195,28 @@ private fun FullscreenLyrics(
  */
 @Composable
 fun WavyStrip(seed: String, playing: Boolean, height: Dp = 136.dp) {
-    // Advance from the previous frame so pausing and resuming never snaps the motion.
-    var phase by remember(seed) { mutableFloatStateOf(0f) }
-    LaunchedEffect(playing, seed) {
+    // Advance from the previous frame so pausing and resuming never snaps the
+    // motion. Phase is kept across track changes; only the drift morphs.
+    var phase by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
         var lastFrame = withFrameNanos { it }
         while (true) {
             withFrameNanos { now ->
                 val deltaSeconds = ((now - lastFrame) / 1_000_000_000f).coerceIn(0f, 0.05f)
                 lastFrame = now
-                phase = (phase + deltaSeconds * 0.16f) % 1f
+                // Integer wave multipliers make this wrap seamless.
+                phase = (phase + deltaSeconds * WAVE_PHASE_PER_SECOND) % 1f
             }
         }
     }
-    val drift = remember(seed) { (seed.hashCode() and 0xFFFF) / 65535f }
+    val targetDrift = remember(seed) { (seed.hashCode() and 0xFFFF) / 65535f }
+    // Morph between tracks instead of jumping to a new crest shape.
+    val drift by animateFloatAsState(
+        targetValue = targetDrift,
+        animationSpec = tween(durationMillis = 1400),
+        label = "waveDrift",
+    )
     val active = MaterialTheme.colorScheme.primary
     val accent = MaterialTheme.colorScheme.tertiary
     val density = LocalDensity.current
@@ -1203,20 +1226,18 @@ fun WavyStrip(seed: String, playing: Boolean, height: Dp = 136.dp) {
         if (size.width <= 0f || size.height <= 0f) return@Canvas
         val navPx = with(density) { navBarInset.toPx() }
         val usableHeight = (size.height - navPx).coerceAtLeast(1f)
-        val twoPi = (2f * PI).toFloat()
         val waterBase = usableHeight * 0.46f
         val waterSegments = 120
 
-        fun crestY(t: Float, layer: Int): Float {
-            val layerPhase = drift * twoPi + layer * 2.1f
-            // Back swells ride higher and larger; the front swell sits lowest.
-            val base = waterBase + usableHeight * (layer * 0.11f)
-            val amplitude = usableHeight * (0.10f - layer * 0.005f)
-            val cycles = 0.9f + layer * 0.35f
-            val primary = sin(t * twoPi * cycles + phase * twoPi * (1f + layer * 0.25f) + layerPhase)
-            val detail = sin(t * twoPi * (cycles + 1.3f) - phase * twoPi * 1.4f + layerPhase * 1.7f)
-            return base + amplitude * (0.82f * primary + 0.18f * detail)
-        }
+        fun crestY(t: Float, layer: Int): Float =
+            waveCrestY(
+                t = t,
+                layer = layer,
+                phase = phase,
+                drift = drift,
+                usableHeight = usableHeight,
+                waterBase = waterBase,
+            )
 
         fun buildWave(layer: Int): Pair<Path, Path> {
             val line = Path()

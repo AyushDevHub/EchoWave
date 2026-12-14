@@ -67,8 +67,24 @@ class SettingsRepository(
     val usageCounterOptOut: Flow<Boolean> =
         store.data.map { it[USAGE_COUNTER_OPT_OUT] ?: false }
 
+    /** Max bytes for app-managed auto-cache + auto-downloads. Slider 1–3 GB. Default 1 GB. */
+    val autoDownloadCapBytes: Flow<Long> =
+        store.data.map { it[AUTO_DOWNLOAD_CAP_BYTES] ?: DEFAULT_AUTO_DOWNLOAD_CAP_BYTES }
+
+    /** Auto-cache a catalog track on first play so it can play fully offline (user opt-in, default on). */
+    val autoCacheEnabled: Flow<Boolean> =
+        store.data.map { it[AUTO_CACHE_ENABLED] ?: true }
+
     suspend fun setUsageCounterOptOut(value: Boolean) {
         store.edit { it[USAGE_COUNTER_OPT_OUT] = value }
+    }
+
+    suspend fun setAutoDownloadCapBytes(value: Long) {
+        store.edit { it[AUTO_DOWNLOAD_CAP_BYTES] = value }
+    }
+
+    suspend fun setAutoCacheEnabled(value: Boolean) {
+        store.edit { it[AUTO_CACHE_ENABLED] = value }
     }
     val fontChoice: Flow<FontChoice> = store.data.map { prefs ->
         FontChoice.entries.firstOrNull { it.name == prefs[FONT_CHOICE] } ?: FontChoice.SYSTEM
@@ -87,6 +103,7 @@ class SettingsRepository(
     companion object {
         const val GITHUB_URL = "https://github.com/AyushDevHub/EchoWave"
         const val CREDITS_URL = "https://github.com/AyushDevHub/EchoWave/blob/main/CREDITS.md"
+
         private val APPEARANCE = stringPreferencesKey("appearance")
         private val THEME_PRESET = stringPreferencesKey("theme_preset")
         private val FONT_CHOICE = stringPreferencesKey("font_choice")
@@ -96,5 +113,22 @@ class SettingsRepository(
         private val MUSIC_PREFERENCES = stringPreferencesKey("music_preferences")
         private val ONBOARDING_COMPLETED = androidx.datastore.preferences.core.booleanPreferencesKey("onboarding_completed")
         private val USAGE_COUNTER_OPT_OUT = androidx.datastore.preferences.core.booleanPreferencesKey("usage_counter_opt_out")
+
+        /** Auto-download after full listen (opt-in, default off). */
+        private val AUTO_DOWNLOAD_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("auto_download_enabled")
+        /** Remove downloads unplayed for N days (opt-in, default off). */
+        private val AUTO_REMOVE_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("auto_remove_enabled")
+        /** Max auto-download storage in bytes (1 GB – 3 GB slider). */
+        private val AUTO_DOWNLOAD_CAP_BYTES = androidx.datastore.preferences.core.longPreferencesKey("auto_download_cap_bytes")
+        /** Days after which an unplayed download is removed. */
+        private val AUTO_REMOVE_DAYS = androidx.datastore.preferences.core.intPreferencesKey("auto_remove_days")
+
+        /** Auto-cache on first play (opt-in, default on). */
+        private val AUTO_CACHE_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("auto_cache_enabled")
+
+        /** Default cap: 1 GB. */
+        internal const val DEFAULT_AUTO_DOWNLOAD_CAP_BYTES: Long = 1L * 1024 * 1024 * 1024
+        /** Default removal window: 14 days. */
+        internal const val DEFAULT_AUTO_REMOVE_DAYS: Int = 14
     }
 }

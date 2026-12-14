@@ -47,6 +47,16 @@ class StreamRegistry(
         return entries.keys.toSet()
     }
 
+    /**
+     * Forgets refusals for [videoId]. Called when the visitor session is
+     * rotated: the old client refusals describe URLs minted under the old
+     * session and must not block the fresh one.
+     */
+    @Synchronized
+    fun resetExclusions(videoId: String) {
+        excluded.remove(videoId)
+    }
+
     companion object {
         private const val EXCLUDE_MS = 10 * 60 * 1000L
         private const val MAX_REMEMBERED = 64

@@ -328,7 +328,7 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                         val key = downloadManager.makeDownloadKey(track.title, track.artist)
                         if (!downloadManager.isDownloading(track.title, track.artist)) {
                             scope.launch {
-                                downloadManager.downloadTrack(
+                                downloadManager.downloadOrPromote(
                                     title = track.title,
                                     artist = track.artist,
                                     trackId = track.id,
@@ -409,7 +409,6 @@ fun EchoWaveNavHost(controller: PlaybackController) {
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     onOpenAppearance = { nav.navigate(Routes.SETTINGS_APPEARANCE) },
-                    onOpenPlayback = { nav.navigate(Routes.SETTINGS_PLAYBACK) },
                     onOpenAbout = { nav.navigate(Routes.SETTINGS_ABOUT) },
                     onEditTaste = { nav.navigate(Routes.ONBOARDING_EDIT) },
                     onOpenListeningSummary = { nav.navigate(Routes.LISTENING_SUMMARY) },
@@ -477,7 +476,7 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                             val downloadManager = repo.downloadManager
                             if (!downloadManager.isDownloading(track.title, track.artist)) {
                                 scope.launch {
-                                    downloadManager.downloadTrack(
+                                    downloadManager.downloadOrPromote(
                                         title = track.title,
                                         artist = track.artist,
                                         trackId = track.id,
@@ -492,6 +491,7 @@ fun EchoWaveNavHost(controller: PlaybackController) {
                     lyrics = currentLyrics,
                     onRetryLyrics = { lyricsVm.load(current, forceRefresh = true) },
                     onBack = { nav.popBackStack() },
+                    onVolumeChange = { controller.setVolume(it) },
                 )
             }
         }

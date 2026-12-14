@@ -3,9 +3,7 @@
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.howdy.echowave.core.common.AppResult
 import com.howdy.echowave.data.local.SearchHistoryRepository
-import com.howdy.echowave.domain.model.SearchItem
 import com.howdy.echowave.domain.model.SearchResults
-import com.howdy.echowave.domain.model.Track
 import com.howdy.echowave.domain.repository.MusicRepository
 import com.howdy.echowave.domain.source.StreamInfo
 import com.howdy.echowave.domain.usecase.SearchTracksUseCase
@@ -23,6 +21,8 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -31,7 +31,7 @@ import org.junit.rules.TemporaryFolder
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SearchViewModelTest {
     @get:Rule val tmp = TemporaryFolder()
-    private val pending = linkedMapOf<String, CompletableDeferred<AppResult<SearchResults>>>()
+    private val pending = linkedMapOf<String, CompletableDeferred<AppResult<List<String>>>>()
     private lateinit var repository: FakeMusicRepository
 
     @Before fun setMainDispatcher() {
@@ -61,21 +61,20 @@ class SearchViewModelTest {
         vm.onQuery("teri")
         advanceTimeBy(119)
         runCurrent()
-        assertEquals(emptyList<String>(), repository.searchQueries)
+        assertEquals(emptyList<String>(), repository.completionQueries)
 
         vm.onQuery("teri meri")
         advanceTimeBy(350)
         runCurrent()
-        assertEquals(listOf("teri meri"), repository.searchQueries)
+        assertEquals(listOf("teri meri"), repository.completionQueries)
 
-        pending.getValue("teri meri").complete(AppResult.Ok(results(
-            SearchItem.Song(Track("latest", "Teri Meri Kahani", "Arijit Singh")),
-        )))
+        pending.getValue("teri meri").complete(AppResult.Ok(listOf("teri meri kahani")))
         runCurrent()
         assertEquals(
-            listOf(SearchSuggestion.SuggestionKind.SONG, SearchSuggestion.SuggestionKind.QUERY),
+            listOf(SearchSuggestion.SuggestionKind.QUERY),
             vm.ui.value.suggestions.map { it.kind },
         )
+        assertEquals("teri meri kahani", vm.ui.value.suggestions.first().title)
     }
 
     @Test fun `late obsolete response cannot replace current suggestions`() = runTest {
@@ -88,48 +87,52 @@ class SearchViewModelTest {
         advanceTimeBy(350)
         runCurrent()
 
-        pending.getValue("teri meri").complete(AppResult.Ok(results(
-            SearchItem.Song(Track("new", "Teri Meri Kahani", "Arijit Singh")),
-        )))
+        pending.getValue("teri meri").complete(AppResult.Ok(listOf("teri meri kahani")))
         runCurrent()
-        pending.getValue("teri").complete(AppResult.Ok(results(
-            SearchItem.Song(Track("old", "Teri Ore", "Shreya Ghoshal")),
-        )))
+        pending.getValue("teri").complete(AppResult.Ok(listOf("teri ore")))
         runCurrent()
-        assertEquals("Teri Meri Kahani", vm.ui.value.suggestions.first().title)
+        assertEquals("teri meri kahani", vm.ui.value.suggestions.first().title)
     }
 
-    @Test fun `typed query suggestions exclude recent history`() = runTest {
+    @Test fun `typed query suggestions are text completions only`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val vm = createViewModel()
         vm.onQuery("teri")
         advanceTimeBy(350)
         runCurrent()
-        pending.getValue("teri").complete(AppResult.Ok(results(
-            SearchItem.Song(Track("new", "Teri Meri Kahani", "Arijit Singh")),
-        )))
+        pending.getValue("teri").complete(AppResult.Ok(listOf("teri meri kahani")))
         runCurrent()
-        assertEquals(false, vm.ui.value.suggestions.any {
-            it.kind == SearchSuggestion.SuggestionKind.RECENT
+        assertTrue(vm.ui.value.suggestions.isNotEmpty())
+        assertTrue(vm.ui.value.suggestions.all {
+            it.kind == SearchSuggestion.SuggestionKind.QUERY && it.track == null
         })
     }
 
-    private fun results(vararg items: SearchItem) = SearchResults(items = items.toList())
+    @Test fun `cleared query shows no suggestions and keeps recents available`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val vm = createViewModel()
+        vm.onQuery("teri")
+        advanceTimeBy(350)
+        runCurrent()
+        pending.getValue("teri").complete(AppResult.Ok(listOf("teri meri kahani")))
+        runCurrent()
+
+        vm.onQuery("")
+        runCurrent()
+        assertTrue(vm.ui.value.suggestions.isEmpty())
+        assertFalse(vm.ui.value.suggestionsLoading)
+    }
 
     private class FakeMusicRepository(
-        private val suggestion: suspend (String) -> CompletableDeferred<AppResult<SearchResults>>,
+        private val completion: suspend (String) -> CompletableDeferred<AppResult<List<String>>>,
     ) : MusicRepository {
-        val searchQueries = mutableListOf<String>()
-        override suspend fun search(query: String): AppResult<SearchResults> {
-            searchQueries += query
-            return AppResult.Ok(SearchResults.empty())
+        val completionQueries = mutableListOf<String>()
+        override suspend fun search(query: String): AppResult<SearchResults> =
+            AppResult.Ok(SearchResults.empty())
+        override suspend fun completeQuery(query: String): AppResult<List<String>> {
+            completionQueries += query
+            return withContext(NonCancellable) { completion(query).await() }
         }
-        override suspend fun suggest(query: String): AppResult<SearchResults> {
-            searchQueries += query
-            return withContext(NonCancellable) { suggestion(query).await() }
-        }
-        override suspend fun completeQuery(query: String): AppResult<List<String>> =
-            AppResult.Ok(listOf("$query by Arijit Singh"))
         override suspend fun resolveStream(trackId: String): AppResult<StreamInfo> = AppResult.Err("not used")
     }
 }

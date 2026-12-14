@@ -1,4 +1,6 @@
 import java.util.Properties
+import java.io.StringReader
+import java.nio.charset.StandardCharsets
 
 val releaseSigningPropertiesFile = file("${System.getProperty("user.home")}/.android/echowave-release.properties")
 val releaseSigningProperties = Properties().apply {
@@ -19,7 +21,17 @@ val releaseSigningConfigured = releaseSigningPropertiesFile.isFile &&
 val apiPropertiesFile = file("${System.getProperty("user.home")}/.android/echowave-api.properties")
 val apiProperties = Properties().apply {
     if (apiPropertiesFile.isFile) {
-        apiPropertiesFile.inputStream().use(::load)
+        val bytes = apiPropertiesFile.readBytes()
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        val stripped = if (bytes.size >= 2 && b0 == 0xFF && b1 == 0xFE) {
+            bytes.copyOfRange(2, bytes.size)
+        } else if (bytes.size >= 2 && b0 == 0xFE && b1 == 0xFF) {
+            bytes.copyOfRange(2, bytes.size)
+        } else bytes
+        val text = String(stripped, StandardCharsets.UTF_16LE)
+        val reader = StringReader(text)
+        this@apply.load(reader)
     }
 }
 
@@ -61,8 +73,8 @@ android {
         // Donor parity (Echo-Music minSdk 26): java.util.Base64 in JsCodec needs API 26+.
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.0.6"
         buildConfigField("String", "GITHUB_REPO_OWNER", "\"AyushDevHub\"")
         buildConfigField("String", "GITHUB_REPO_NAME", "\"EchoWave\"")
         buildConfigField("String", "INNERTUBE_API_KEY", "\"${apiProperties.getProperty("INNERTUBE_API_KEY", "")}\"")
@@ -104,6 +116,11 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    testOptions {
+        // Resolver/probe unit tests exercise code that calls android.util.Log;
+        // return defaults instead of throwing "not mocked".
+        unitTests.isReturnDefaultValues = true
     }
     packaging {
         resources {

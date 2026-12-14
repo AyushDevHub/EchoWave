@@ -26,6 +26,10 @@ import com.howdy.echowave.data.remote.lyrics.LyricsRepository
 import com.howdy.echowave.data.repository.DiscoveryRepositoryImpl
 import com.howdy.echowave.data.remote.potoken.WebViewPoTokenProvider
 import com.howdy.echowave.data.repository.LibraryRepositoryImpl
+import com.howdy.echowave.data.download.StaleDownloadCleaner
+import com.howdy.echowave.data.download.CacheExpiryCleaner
+import com.howdy.echowave.domain.usecase.AutoDownloadOrchestrator
+import com.howdy.echowave.domain.usecase.AutoCacheOrchestrator
 import com.howdy.echowave.playback.PlaybackSessionConnector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +53,7 @@ class AppContainer(ctx: Context) {
         // Add explicit migrations for future schema changes; destructive
         // fallback remains only as a last resort for unmigrated versions.
         Room.databaseBuilder(appCtx, EchoWaveDb::class.java, "echowave.db")
-            .addMigrations(EchoWaveDb.MIGRATION_1_2, EchoWaveDb.MIGRATION_2_3, EchoWaveDb.MIGRATION_3_4)
+            .addMigrations(EchoWaveDb.MIGRATION_1_2, EchoWaveDb.MIGRATION_2_3, EchoWaveDb.MIGRATION_3_4, EchoWaveDb.MIGRATION_4_5, EchoWaveDb.MIGRATION_5_6)
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
     }
@@ -121,6 +125,19 @@ class AppContainer(ctx: Context) {
             val optOut = settingsRepo.usageCounterOptOut.first()
             runCatching { usageCounterRepo.recordLaunch(optOut) }
         }
+        // Clean up expired cache and stale downloads immediately, then every
+        // 30 minutes while the process is alive. The currently playing file is
+        // skipped by the periodic pass.
+        cacheExpiryCleaner.runStartupCleanup()
+        staleDownloadCleaner.runStartupCleanup()
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(30L * 60L * 1000L)
+                val activePath = runCatching { playback.activeOfflineFilePath() }.getOrNull()
+                runCatching { cacheExpiryCleaner.cleanupNow(activePath) }
+                runCatching { staleDownloadCleaner.cleanupNow(activePath) }
+            }
+        }
     }
 
     val localAudioRepo: LocalAudioRepository by lazy { LocalAudioRepositoryImpl(appCtx, db.downloadedTrackDao()) }
@@ -128,6 +145,33 @@ class AppContainer(ctx: Context) {
         com.howdy.echowave.data.download.TrackDownloadManager(
             context = appCtx,
             streamResolver = streamResolver,
+            downloadedTrackDao = db.downloadedTrackDao(),
+            applicationScope = scope,
+        )
+    }
+    val autoDownloadOrchestrator by lazy {
+        AutoDownloadOrchestrator(
+            settings = settingsRepo,
+            downloadManager = downloadManager,
+            applicationScope = scope,
+        )
+    }
+    val staleDownloadCleaner by lazy {
+        StaleDownloadCleaner(
+            downloadedTrackDao = db.downloadedTrackDao(),
+            applicationScope = scope,
+        )
+    }
+    val autoCacheOrchestrator by lazy {
+        AutoCacheOrchestrator(
+            settings = settingsRepo,
+            downloadManager = downloadManager,
+            downloadedTrackDao = db.downloadedTrackDao(),
+            applicationScope = scope,
+        )
+    }
+    val cacheExpiryCleaner by lazy {
+        CacheExpiryCleaner(
             downloadedTrackDao = db.downloadedTrackDao(),
             applicationScope = scope,
         )
@@ -166,10 +210,15 @@ class AppContainer(ctx: Context) {
             music = musicRepo,
             library = libraryRepo,
             dna = dnaRepository,
+            downloadedTrackDao = db.downloadedTrackDao(),
+            autoDownloadOrchestrator = autoDownloadOrchestrator,
+            autoCacheOrchestrator = autoCacheOrchestrator,
             candidatePipeline = candidatePipeline,
             dnaProfileProvider = { dnaRepository.currentProfile() },
             favoriteTrackIdsProvider = { libraryRepo.favorites().mapTo(mutableSetOf()) { it.id } },
             recentPlayedProvider = { libraryRepo.history(50) },
+            // On-device queues extend from this list only (downloads + imported audio).
+            offlineLibraryProvider = { localAudioRepo.tracks() },
         )
     }
 

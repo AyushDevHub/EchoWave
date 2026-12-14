@@ -12,6 +12,10 @@ import com.howdy.echowave.domain.model.Track
 import com.howdy.echowave.domain.repository.LibraryRepository
 import com.howdy.echowave.domain.repository.MusicRepository
 import com.howdy.echowave.domain.model.TrackIdentity
+import com.howdy.echowave.data.local.DownloadedTrackDao
+import com.howdy.echowave.domain.repository.LocalAudioRepository
+import com.howdy.echowave.domain.usecase.AutoDownloadOrchestrator
+import com.howdy.echowave.domain.usecase.AutoCacheOrchestrator
 import com.howdy.echowave.domain.recommendation.CandidateContext
 import com.howdy.echowave.domain.recommendation.CandidatePipeline
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.io.File
 import kotlinx.coroutines.launch
 
 /**
@@ -38,6 +43,15 @@ class Media3PlaybackController(
     private val dnaProfileProvider: suspend () -> com.howdy.echowave.domain.dna.MusicDnaProfile? = { null },
     private val favoriteTrackIdsProvider: suspend () -> Set<String> = { emptySet() },
     private val recentPlayedProvider: suspend () -> List<Track> = { emptyList() },
+    /**
+     * On-device library (downloads + imported audio) used when the active
+     * queue is entirely local. Keeps offline playback self-contained instead
+     * of ending on a network recommendation request.
+     */
+    private val offlineLibraryProvider: suspend () -> List<Track> = { emptyList() },
+    private val downloadedTrackDao: DownloadedTrackDao? = null,
+    private val autoDownloadOrchestrator: AutoDownloadOrchestrator? = null,
+    private val autoCacheOrchestrator: AutoCacheOrchestrator? = null,
 ) : PlaybackController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val _state = MutableStateFlow(PlaybackState())
@@ -53,6 +67,24 @@ class Media3PlaybackController(
     private var advanceWhenRecommendationsReady = false
     private var activePrefetchSeedId: String? = null
     private var rerunPrefetchForNewSeed = false
+    /**
+     * True while the active queue consists only of on-device tracks
+     * (`local-audio:` ids). Such queues are extended from the device library
+     * and never from online recommendations.
+     */
+    private var queueIsOfflineOnly = false
+    /**
+     * HTTP 403 recovery state. [httpErrorTrackId] stays set after a successful
+     * re-resolve so the same failing track cannot loop forever; it is cleared
+     * only when a new playback attempt starts.
+     */
+    private var httpErrorTrackId: String? = null
+    private var httpErrorRetryCount = 0
+    private var httpErrorLastAtMs = 0L
+    /** Pending seek target set by UI before the player confirms it; used to resume correctly after a 403 retry. */
+    private var pendingSeekMs: Long? = null
+    /** In-flight resolve + prepare + seek recovery, if any. */
+    private var recoverJob: Job? = null
 
     /** Active DNA listen session: track + active listening time tracking. */
     private var dnaTrack: Track? = null
@@ -73,6 +105,12 @@ class Media3PlaybackController(
         private const val RESTART_THRESHOLD_MS = 3000L
         internal const val SKIP_EARLY_THRESHOLD_MS = 30_000L
         internal const val REPEAT_THRESHOLD_MS = 60_000L
+        /** Consecutive 403 recoveries allowed per track before surfacing the error. */
+        internal const val MAX_HTTP_ERROR_RETRIES = 2
+        /** A fresh 403 after this quiet gap starts a new retry budget. */
+        private const val HTTP_ERROR_WINDOW_MS = 60_000L
+        /** Tolerance when matching a seek discontinuity to the requested target. */
+        private const val SEEK_CONFIRM_SLACK_MS = 1_500L
     }
 
     private val listener = object : Player.Listener {
@@ -120,11 +158,57 @@ class Media3PlaybackController(
             }
         }
 
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            // Once the player confirms the pending seek, stop treating it as
+            // a fallback target for later 403 recoveries.
+            if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+            val target = pendingSeekMs ?: return
+            if (kotlin.math.abs(newPosition.positionMs - target) <= SEEK_CONFIRM_SLACK_MS) {
+                pendingSeekMs = null
+            }
+        }
+
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
             val cause = generateSequence<Throwable>(error) { it.cause }.toList()
                 .joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message}" }
             loge("onPlayerError code=${error.errorCode} name=${error.errorCodeName} msg=${error.message}")
             loge("causes: $cause")
+
+            // googlevideo may reject range requests with 403 even when the
+            // initial request succeeds. Re-resolve (the registry already
+            // excludes the refusing client) and resume from the current
+            // position. The retry budget survives a successful re-resolve;
+            // resetting it there was what made the 11-second 403 loop endless.
+            if (error.errorCodeName == "ERROR_CODE_IO_BAD_HTTP_STATUS") {
+                val s = _state.value
+                val track = s.currentTrack
+                if (track != null && track.id.isNotEmpty()) {
+                    val now = dnaClock()
+                    if (httpErrorTrackId != track.id || now - httpErrorLastAtMs > HTTP_ERROR_WINDOW_MS) {
+                        httpErrorTrackId = track.id
+                        httpErrorRetryCount = 0
+                    }
+                    if (httpErrorRetryCount < MAX_HTTP_ERROR_RETRIES) {
+                        httpErrorRetryCount++
+                        httpErrorLastAtMs = now
+                        // Resume from the UI-requested seek target if one is
+                        // pending, otherwise from the last reported position.
+                        val resumeMs = pendingSeekMs ?: s.positionMs
+                        logd(
+                            "retry after 403 trackId=${track.id} attempt=$httpErrorRetryCount " +
+                                "resumeMs=$resumeMs",
+                        )
+                        recoverPlayback(track, resumeMs, delayMs = 500)
+                        return
+                    }
+                    loge("403 retries exhausted trackId=${track.id} attempts=$httpErrorRetryCount")
+                }
+            }
+
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isBuffering = false,
@@ -197,9 +281,61 @@ class Media3PlaybackController(
         stopPositionPolling()
     }
 
+    /** Absolute path of the file currently loaded by the player, if local. */
+    fun activeOfflineFilePath(): String? {
+        val uri = controller?.currentMediaItem?.localConfiguration?.uri ?: return null
+        return if (uri.scheme == "file") uri.path else null
+    }
+
     /** Clear process-wide routes. Call only on app teardown, not backgrounding. */
     fun releaseRoutes() {
         PlaybackRouter.clear()
+    }
+
+    /**
+     * Resolves [track] again and resumes at [fallbackMs]. Used for HTTP 403
+     * recovery and for seeks issued while the player is in an error state
+     * (an idle ExoPlayer silently ignores seekTo). A pending seek target wins
+     * because the user may move the bar while resolution is in flight.
+     */
+    private fun recoverPlayback(track: Track, fallbackMs: Long, delayMs: Long = 0L) {
+        if (recoverJob?.isActive == true) {
+            // A recovery is already running; it will pick up pendingSeekMs.
+            return
+        }
+        recoverJob = scope.launch {
+            if (delayMs > 0L) delay(delayMs)
+            if (_state.value.currentTrack?.id != track.id) return@launch
+            _state.value = _state.value.copy(isPlaying = false, isBuffering = true, error = null)
+            when (val r = music.resolveStream(track.id)) {
+                is AppResult.Ok -> {
+                    if (_state.value.currentTrack?.id != track.id) return@launch
+                    val session = controller
+                    if (session == null) {
+                        _state.value = _state.value.copy(isBuffering = false)
+                        return@launch
+                    }
+                    session.setMediaItem(track.toMediaItem(r.value.url))
+                    session.prepare()
+                    val target = (pendingSeekMs ?: fallbackMs).coerceAtLeast(0L)
+                    if (target > 0L) session.seekTo(target)
+                    session.play()
+                    _state.value = _state.value.copy(
+                        isPlaying = true,
+                        isBuffering = true,
+                        error = null,
+                    )
+                }
+                is AppResult.Err -> {
+                    loge("recovery resolve FAIL trackId=${track.id} reason=${r.message}")
+                    _state.value = _state.value.copy(
+                        isPlaying = false,
+                        isBuffering = false,
+                        error = r.message,
+                    )
+                }
+            }
+        }
     }
 
     override suspend fun play(tracks: List<Track>, index: Int) {
@@ -215,6 +351,31 @@ class Media3PlaybackController(
     }
 
     override suspend fun refreshQueue(): AppResult<Unit> {
+        if (queueIsOfflineOnly) {
+            if (loadingNextTracks) return AppResult.Err("Queue is already refreshing")
+            val initial = _state.value
+            val seed = initial.currentTrack ?: return AppResult.Err("Nothing is playing")
+            loadingNextTracks = true
+            _state.value = initial.copy(isLoadingNext = true, nextTracksMessage = null)
+            return try {
+                val kept = initial.queue.take((initial.queueIndex + 1).coerceAtLeast(1))
+                val excluded = kept.mapTo(mutableSetOf()) { TrackIdentity.from(it) }
+                val fresh = onDeviceTrackAdditions(excluded)
+                if (_state.value.currentTrack?.id != seed.id) {
+                    AppResult.Err("Track changed while refreshing")
+                } else {
+                    _state.value = _state.value.copy(
+                        queue = kept + fresh,
+                        queueIndex = kept.lastIndex.coerceAtLeast(0),
+                        nextTracksMessage = if (fresh.isEmpty()) "No more songs on this device." else null,
+                    )
+                    AppResult.Ok(Unit)
+                }
+            } finally {
+                loadingNextTracks = false
+                _state.value = _state.value.copy(isLoadingNext = false)
+            }
+        }
         val pipeline = candidatePipeline ?: return AppResult.Err("Queue refresh is unavailable")
         val initial = _state.value
         val seed = initial.currentTrack ?: return AppResult.Err("Nothing is playing")
@@ -308,10 +469,24 @@ class Media3PlaybackController(
     /**
      * Resolve + load one queue slot. Returns true when the track is
      * playable (or will be on attach); false leaves the reason in state.
+     * When [retry] is true, one transient resolve failure is retried once
+     * after a short delay before surfacing the error.
      */
-    private suspend fun playAt(tracks: List<Track>, index: Int): Boolean {
+    private suspend fun playAt(tracks: List<Track>, index: Int, retry: Boolean = true): Boolean {
         val track = tracks.getOrNull(index) ?: return false
+        // Queues built from the On device section stay on device: they are
+        // extended from the local library, never from online recommendations.
+        queueIsOfflineOnly = tracks.isNotEmpty() && tracks.all {
+            it.id.startsWith(LocalAudioRepository.TRACK_ID_PREFIX)
+        }
         logd("play() trackId=${track.id} index=$index sessionBound=${controller != null}")
+        // A fresh tap supersedes any in-flight HTTP-error recovery.
+        recoverJob?.cancel()
+        // A new playback attempt starts a fresh retry budget. Only a track
+        // change invalidates a seek target the user set mid-resolve.
+        if (_state.value.currentTrack?.id != track.id) pendingSeekMs = null
+        httpErrorTrackId = null
+        httpErrorRetryCount = 0
         _state.value = _state.value.copy(
             currentTrack = track, queue = tracks, queueIndex = index,
             positionMs = 0L,
@@ -321,6 +496,44 @@ class Media3PlaybackController(
         // A failed stream lookup must not leave the previous queue item
         // playing under the newly selected track's UI state.
         controller?.pause()
+
+        // Auto-cache on first play so the song can play fully even if net cuts.
+        // Only for catalog tracks (not local-audio imports).
+        if (track.id.isNotEmpty() && !track.id.startsWith(LocalAudioRepository.TRACK_ID_PREFIX)) {
+            autoCacheOrchestrator?.onTrackStarted(track)
+        }
+
+        // Offline-first: if the track is already downloaded, play it from
+        // local storage without resolving the network stream. This saves
+        // data and works when the user is offline.
+        val downloadKey = "${track.artist.trim().lowercase()}_${track.title.trim().lowercase()}"
+        val offlineFilePath = runCatching {
+            downloadedTrackDao?.findByTrackKey(downloadKey)?.let { entity ->
+                val file = File(entity.filePath)
+                if (file.exists() && file.length() > 0L) entity.filePath else null
+            } ?: null
+        }.getOrNull()
+
+        if (offlineFilePath != null) {
+            logd("play offline trackId=${track.id} file=$offlineFilePath")
+            val session = controller
+            if (session == null) {
+                pending = tracks to index
+                return true
+            }
+            session.setMediaItem(track.toMediaItem("file://$offlineFilePath"))
+            session.prepare()
+            pendingSeekMs?.let { session.seekTo(it) }
+            session.play()
+            _state.value = _state.value.copy(currentTrack = track, isPlaying = true, isBuffering = false)
+            scope.launch(Dispatchers.IO) { library.recordPlayed(track) }
+            beginDnaSession(track)
+            downloadedTrackDao?.let { dao ->
+                scope.launch(Dispatchers.IO) { dao.updateLastPlayedAt(downloadKey, System.currentTimeMillis()) }
+            }
+            return true
+        }
+
         when (val r = music.resolveStream(track.id)) {
             is AppResult.Ok -> {
                 logd("resolve OK trackId=${track.id} mime=${r.value.mimeType}")
@@ -332,14 +545,28 @@ class Media3PlaybackController(
                 }
                 session.setMediaItem(track.toMediaItem(r.value.url))
                 session.prepare()
+                pendingSeekMs?.let { session.seekTo(it) }
                 session.play()
                 _state.value = _state.value.copy(currentTrack = track, isPlaying = true, isBuffering = false)
                 scope.launch(Dispatchers.IO) { library.recordPlayed(track) }
                 beginDnaSession(track)
+                // Update last-played time so downloaded tracks stay fresh for the 14-day cleaner.
+                downloadedTrackDao?.let { dao ->
+                    val key = "${track.artist.trim().lowercase()}_${track.title.trim().lowercase()}"
+                    scope.launch(Dispatchers.IO) { dao.updateLastPlayedAt(key, System.currentTimeMillis()) }
+                }
                 return true
             }
             is AppResult.Err -> {
                 loge("resolve FAIL trackId=${track.id} reason=${r.message}")
+                // One retry on transient failures (network blip, pot minting race).
+                // Persistent failures (ciphered-only, no formats, blocked clients)
+                // surface the error on the second attempt.
+                if (retry) {
+                    logd("resolve retry trackId=${track.id}")
+                    delay(1000)
+                    return playAt(tracks, index, retry = false)
+                }
                 _state.value = _state.value.copy(isBuffering = false, error = r.message)
                 return false
             }
@@ -404,6 +631,13 @@ class Media3PlaybackController(
     private fun onTrackEnded() {
         val s = _state.value
         endDnaSession(completed = true)
+        val track = s.currentTrack
+        if (track != null && track.id.isNotEmpty()) {
+            // Completing a catalog song promotes its cache to a download.
+            // Completing an On-device cache uses a local-audio: id and is
+            // handled by the orchestrator's promotion-only path.
+            autoDownloadOrchestrator?.onTrackCompleted(track)
+        }
         when (s.repeatMode) {
             RepeatMode.ONE -> scope.launch { playAt(s.queue, s.queueIndex) }
             else -> {
@@ -423,7 +657,7 @@ class Media3PlaybackController(
     }
 
     internal suspend fun requestNextAtQueueEnd() {
-        val pipeline = candidatePipeline ?: return
+        val pipeline = candidatePipeline
         if (loadingNextTracks) {
             advanceWhenRecommendationsReady = true
             if (activePrefetchSeedId != _state.value.currentTrack?.id) rerunPrefetchForNewSeed = true
@@ -432,37 +666,108 @@ class Media3PlaybackController(
         val initial = _state.value
         val seed = initial.currentTrack ?: return
         if (initial.repeatMode != RepeatMode.OFF) return
+        if (queueIsOfflineOnly) {
+            // On-device queues never call the network. Fill the tail from the
+            // device library and stop with a clear message when it runs out.
+            loadingNextTracks = true
+            _state.value = initial.copy(isLoadingNext = true, nextTracksMessage = null)
+            try {
+                if (appendOnDeviceTracks()) {
+                    _state.value = _state.value.copy(isLoadingNext = false)
+                    val updated = _state.value
+                    playAt(updated.queue, updated.queueIndex + 1)
+                } else {
+                    _state.value = _state.value.copy(
+                        isLoadingNext = false,
+                        nextTracksMessage = "No more songs on this device.",
+                    )
+                }
+            } finally {
+                loadingNextTracks = false
+                if (_state.value.isLoadingNext) {
+                    _state.value = _state.value.copy(isLoadingNext = false)
+                }
+            }
+            return
+        }
         loadingNextTracks = true
         // Keep playing state; only show loading indicator for next songs.
         _state.value = initial.copy(isLoadingNext = true, nextTracksMessage = null)
         try {
-            val context = buildCandidateContext(seed, initial.queue)
-            when (val result = pipeline.recommend(context)) {
-                is AppResult.Err -> if (_state.value.currentTrack?.id == seed.id) {
-                    _state.value = _state.value.copy(
-                        isLoadingNext = false,
-                        nextTracksMessage = "Couldn't find next songs: ${result.message}",
-                    )
-                }
-                is AppResult.Ok -> {
-                    if (_state.value.currentTrack?.id != seed.id) return
-                    val additions = result.value.map { it.track }
-                    if (additions.isEmpty()) {
-                        _state.value = _state.value.copy(
-                            isLoadingNext = false,
-                            nextTracksMessage = "No more songs found.",
-                        )
-                    } else {
-                        appendToQueue(additions)
-                        _state.value = _state.value.copy(isLoadingNext = false)
-                        val updated = _state.value
-                        playAt(updated.queue, updated.queueIndex + 1)
+            val playedIdentities = buildSet {
+                initial.queue.forEach { add(TrackIdentity.from(it)) }
+                recentPlayedProvider().forEach { add(TrackIdentity.from(it)) }
+            }
+
+            // Collect online recommendations.
+            var onlineAdditions = emptyList<Track>()
+            var onlineError: String? = null
+            if (pipeline != null) {
+                val context = buildCandidateContext(seed, initial.queue)
+                when (val result = pipeline.recommend(context)) {
+                    is AppResult.Ok -> {
+                        if (_state.value.currentTrack?.id != seed.id) return
+                        onlineAdditions = result.value.map { it.track }
+                    }
+                    is AppResult.Err -> {
+                        onlineError = result.message
+                        if (_state.value.currentTrack?.id == seed.id) {
+                            _state.value = _state.value.copy(
+                                isLoadingNext = false,
+                                nextTracksMessage = "Couldn't find next songs: ${result.message}",
+                            )
+                        }
                     }
                 }
             }
+
+            // Collect offline downloaded tracks (files verified on disk, not already queued/recent).
+            var offlineAdditions = emptyList<Track>()
+            downloadedTrackDao?.let { dao ->
+                offlineAdditions = dao.getAllList()
+                    .filter { entity ->
+                        val file = File(entity.filePath)
+                        file.exists() && file.length() > 0L
+                    }
+                    .filterNot { entity ->
+                        val key = "${entity.artist.trim().lowercase()}_${entity.title.trim().lowercase()}"
+                        val identity = TrackIdentity.from(
+                            Track(id = key, title = entity.title, artist = entity.artist),
+                        )
+                        identity in playedIdentities
+                    }
+                    .map { entity ->
+                        Track(
+                            id = LocalAudioRepository.TRACK_ID_PREFIX + File(entity.filePath).name,
+                            title = entity.title,
+                            artist = entity.artist,
+                            album = entity.album,
+                            artworkUrl = entity.artworkUrl,
+                            durationMs = entity.durationMs,
+                            source = "local",
+                        )
+                    }
+            }
+
+            // Merge online + offline, dedup by TrackIdentity, append to queue.
+            val allAdditions = (onlineAdditions + offlineAdditions)
+                .distinctBy { TrackIdentity.from(it) }
+            if (allAdditions.isNotEmpty()) {
+                appendToQueue(allAdditions)
+                _state.value = _state.value.copy(isLoadingNext = false)
+                val updated = _state.value
+                playAt(updated.queue, updated.queueIndex + 1)
+            } else {
+                _state.value = _state.value.copy(
+                    isLoadingNext = false,
+                    // Keep the recommendation failure visible; offline fallback
+                    // being empty must not replace its specific reason.
+                    nextTracksMessage = onlineError?.let { "Couldn't find next songs: $it" }
+                        ?: "No more songs found.",
+                )
+            }
         } finally {
             loadingNextTracks = false
-            // Ensure flag cleared exactly once (early-returns above already set it).
             if (_state.value.isLoadingNext) {
                 _state.value = _state.value.copy(isLoadingNext = false)
             }
@@ -473,8 +778,25 @@ class Media3PlaybackController(
         val clamped = ms.coerceAtLeast(0L)
         val dur = _state.value.durationMs
         val finalMs = if (dur > 0) clamped.coerceAtMost(dur) else clamped
-        controller?.seekTo(finalMs)
         _state.value = _state.value.copy(positionMs = finalMs)
+        val track = _state.value.currentTrack ?: return
+        // Retain the target even if no controller is attached yet; playAt
+        // applies it after prepare().
+        pendingSeekMs = finalMs
+        val session = controller ?: return
+        val playerReady = session.playbackState == Player.STATE_READY ||
+            session.playbackState == Player.STATE_BUFFERING
+        if (playerReady) {
+            session.seekTo(finalMs)
+            if (!session.isPlaying) session.play()
+            return
+        }
+        // After an I/O error ExoPlayer goes IDLE and silently ignores seekTo.
+        // Re-resolve and apply the target once the new stream is prepared.
+        // During a normal initial load the playAt path applies pendingSeekMs.
+        if (_state.value.error != null && recoverJob?.isActive != true) {
+            recoverPlayback(track, finalMs)
+        }
     }
 
     override fun setShuffle(enabled: Boolean) {
@@ -544,10 +866,11 @@ class Media3PlaybackController(
     private fun checkAndPrefetchNextTracks() {
         val s = _state.value
         val current = s.currentTrack ?: return
-        if (candidatePipeline == null || s.repeatMode != RepeatMode.OFF) return
+        if (candidatePipeline == null && downloadedTrackDao == null && !queueIsOfflineOnly) return
+        if (s.repeatMode != RepeatMode.OFF) return
         if (lastPrefetchedSeedId == current.id) return
         val remaining = s.queue.size - (s.queueIndex + 1)
-        if (remaining <= 1) {
+        if (remaining <= 3) {
             lastPrefetchedSeedId = current.id
             scope.launch { prefetchNextCandidates() }
         }
@@ -562,8 +885,25 @@ class Media3PlaybackController(
     }
 
     private suspend fun prefetchNextCandidates() {
-        val pipeline = candidatePipeline ?: return
+        val pipeline = candidatePipeline
         val current = _state.value.currentTrack ?: return
+        if (queueIsOfflineOnly) {
+            if (loadingNextTracks) return
+            loadingNextTracks = true
+            _state.value = _state.value.copy(isLoadingNext = true, nextTracksMessage = null)
+            try {
+                appendOnDeviceTracks()
+            } finally {
+                loadingNextTracks = false
+                _state.value = _state.value.copy(isLoadingNext = false)
+                if (advanceWhenRecommendationsReady) {
+                    advanceWhenRecommendationsReady = false
+                    val s = _state.value
+                    if (s.queueIndex + 1 in s.queue.indices) advancePlay(1)
+                }
+            }
+            return
+        }
         if (loadingNextTracks) {
             if (activePrefetchSeedId != current.id) rerunPrefetchForNewSeed = true
             return
@@ -573,25 +913,68 @@ class Media3PlaybackController(
         _state.value = _state.value.copy(isLoadingNext = true, nextTracksMessage = null)
         try {
             val queueAtRequest = _state.value.queue
-            val context = buildCandidateContext(current, queueAtRequest)
-            when (val result = pipeline.recommend(context)) {
-                is AppResult.Ok -> {
-                    if (_state.value.currentTrack?.id != current.id) return
-                    val additions = result.value.map { it.track }
-                    if (additions.isNotEmpty()) {
-                        appendToQueue(additions)
-                        // Pre-resolve stream for the immediate next song in background so transition is 0ms
-                        val nextTrack = additions.firstOrNull()
-                        if (nextTrack != null) {
-                            runCatching { music.resolveStream(nextTrack.id) }
+            val playedIdentities = buildSet {
+                queueAtRequest.forEach { add(TrackIdentity.from(it)) }
+                recentPlayedProvider().forEach { add(TrackIdentity.from(it)) }
+            }
+
+            // Collect online recommendations.
+            var onlineAdditions = emptyList<Track>()
+            var onlineError: String? = null
+            if (pipeline != null) {
+                val context = buildCandidateContext(current, queueAtRequest)
+                when (val result = pipeline.recommend(context)) {
+                    is AppResult.Ok -> {
+                        if (_state.value.currentTrack?.id != current.id) return
+                        onlineAdditions = result.value.map { it.track }
+                    }
+                    is AppResult.Err -> {
+                        onlineError = result.message
+                        if (_state.value.currentTrack?.id == current.id && advanceWhenRecommendationsReady) {
+                            _state.value = _state.value.copy(nextTracksMessage = "Couldn't find next songs: ${result.message}")
                         }
-                    } else if (advanceWhenRecommendationsReady) {
-                        _state.value = _state.value.copy(nextTracksMessage = "No more songs found.")
                     }
                 }
-                is AppResult.Err -> if (_state.value.currentTrack?.id == current.id && advanceWhenRecommendationsReady) {
-                    _state.value = _state.value.copy(nextTracksMessage = "Couldn't find next songs: ${result.message}")
-                }
+            }
+
+            // Collect offline downloaded tracks (files verified on disk, not already queued/recent).
+            var offlineAdditions = emptyList<Track>()
+            downloadedTrackDao?.let { dao ->
+                offlineAdditions = dao.getAllList()
+                    .filter { entity ->
+                        val file = File(entity.filePath)
+                        file.exists() && file.length() > 0L
+                    }
+                    .filterNot { entity ->
+                        val key = "${entity.artist.trim().lowercase()}_${entity.title.trim().lowercase()}"
+                        val identity = TrackIdentity.from(
+                            Track(id = key, title = entity.title, artist = entity.artist),
+                        )
+                        identity in playedIdentities
+                    }
+                    .map { entity ->
+                        Track(
+                            id = LocalAudioRepository.TRACK_ID_PREFIX + File(entity.filePath).name,
+                            title = entity.title,
+                            artist = entity.artist,
+                            album = entity.album,
+                            artworkUrl = entity.artworkUrl,
+                            durationMs = entity.durationMs,
+                            source = "local",
+                        )
+                    }
+            }
+
+            // Merge online + offline, dedup by TrackIdentity, append to queue.
+            val allAdditions = (onlineAdditions + offlineAdditions)
+                .distinctBy { TrackIdentity.from(it) }
+            if (allAdditions.isNotEmpty()) {
+                appendToQueue(allAdditions)
+            } else if (advanceWhenRecommendationsReady) {
+                _state.value = _state.value.copy(
+                    nextTracksMessage = onlineError?.let { "Couldn't find next songs: $it" }
+                        ?: "No more songs found.",
+                )
             }
         } finally {
             loadingNextTracks = false
@@ -610,6 +993,49 @@ class Media3PlaybackController(
                 scope.launch { prefetchNextCandidates() }
             }
         }
+    }
+
+    /** Downloaded rows verified on disk, shaped like On-device library tracks. */
+    private suspend fun downloadedTracksFromDao(): List<Track> {
+        val dao = downloadedTrackDao ?: return emptyList()
+        return dao.getAllList().mapNotNull { entity ->
+            val file = File(entity.filePath)
+            if (!file.exists() || file.length() <= 0L) return@mapNotNull null
+            Track(
+                id = LocalAudioRepository.TRACK_ID_PREFIX + file.name,
+                title = entity.title,
+                artist = entity.artist,
+                album = entity.album,
+                artworkUrl = entity.artworkUrl,
+                durationMs = entity.durationMs,
+                source = "local",
+            )
+        }
+    }
+
+    /**
+     * On-device tracks not already in [excluded]. Uses the injected provider
+     * (downloads + imported audio) and falls back to the download table.
+     */
+    private suspend fun onDeviceTrackAdditions(excluded: Set<TrackIdentity>): List<Track> {
+        val fromProvider = runCatching { offlineLibraryProvider() }.getOrDefault(emptyList())
+        val candidates = fromProvider.ifEmpty { downloadedTracksFromDao() }
+        return candidates
+            .filterNot { TrackIdentity.from(it) in excluded }
+            .distinctBy { TrackIdentity.from(it) }
+    }
+
+    /**
+     * Appends the next on-device tracks to an offline-only queue.
+     * Returns false when the device has nothing left to add.
+     */
+    private suspend fun appendOnDeviceTracks(): Boolean {
+        val queueIdentities = _state.value.queue
+            .mapTo(mutableSetOf()) { TrackIdentity.from(it) }
+        val additions = onDeviceTrackAdditions(queueIdentities)
+        if (additions.isEmpty()) return false
+        appendToQueue(additions)
+        return true
     }
 
     private suspend fun buildCandidateContext(seed: Track, queue: List<Track>): CandidateContext {

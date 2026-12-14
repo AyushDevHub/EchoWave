@@ -67,12 +67,8 @@ class SearchViewModel(
     private val _ui = MutableStateFlow(SearchUiState())
     val ui: StateFlow<SearchUiState> = _ui
     private var job: Job? = null
-    private var suggestionJob: Job? = null
     private var completionJob: Job? = null
     private var suggestionsQuery: String? = null
-    private val suggestionCache = object : LinkedHashMap<String, List<SearchSuggestion>>(24, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<SearchSuggestion>>?) = size > 24
-    }
     private val completionCache = object : LinkedHashMap<String, List<String>>(24, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?) = size > 24
     }
@@ -104,7 +100,6 @@ class SearchViewModel(
         val q = raw.trim()
         _ui.value = _ui.value.copy(query = q, error = null, suggestions = emptyList())
         _ui.value = _ui.value.copy(submitted = true)
-        suggestionJob?.cancel()
         completionJob?.cancel()
         job?.cancel()
         if (q.isBlank()) {
@@ -142,78 +137,32 @@ class SearchViewModel(
     }
 
     private fun fetchSuggestions(q: String) {
-        suggestionJob?.cancel()
         completionJob?.cancel()
         val clean = q.trim()
         val key = clean.lowercase()
         if (clean.isEmpty()) {
             suggestionsQuery = ""
-            _ui.value = _ui.value.copy(suggestions = recentSuggestions(), suggestionsLoading = false)
+            _ui.value = _ui.value.copy(suggestions = emptyList(), suggestionsLoading = false)
             return
         }
         suggestionsQuery = key
-        val cachedTracks = suggestionCache[key]
-        val cachedCompletions = completionCache[key]
-        publishSuggestions(key, loading = cachedTracks == null || cachedCompletions == null)
+        val cached = completionCache[key]
+        publishSuggestions(key, loading = cached == null)
 
-        if (cachedCompletions == null) completionJob = viewModelScope.launch {
+        if (cached == null) completionJob = viewModelScope.launch {
             delay(120)
             try {
                 when (val result = search.completeQuery(clean)) {
                     is AppResult.Ok -> {
                         completionCache[key] = result.value
-                        publishSuggestions(key, loading = suggestionCache[key] == null)
+                        publishSuggestions(key, loading = false)
                     }
                     is AppResult.Err -> {
                         if (suggestionsQuery == key) _ui.value = _ui.value.copy(
-                            suggestionsLoading = suggestionCache[key] == null,
+                            suggestionsLoading = false,
                             suggestionsError = result.message,
                         )
                     }
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                if (suggestionsQuery == key) _ui.value = _ui.value.copy(
-                    suggestionsLoading = suggestionCache[key] == null,
-                    suggestionsError = e.message ?: "Suggestions unavailable",
-                )
-            }
-        }
-
-        if (cachedTracks == null) suggestionJob = viewModelScope.launch {
-            delay(350)
-            try {
-                when (val result = search.suggestions(clean)) {
-                    is AppResult.Ok -> {
-                        val songs = result.value.songs.take(5).map { track ->
-                            SearchSuggestion(
-                                kind = SearchSuggestion.SuggestionKind.SONG,
-                                title = track.title,
-                                subtitle = track.artist,
-                                track = track,
-                            )
-                        }
-                        val artists = result.value.items.filterIsInstance<SearchItem.Artist>().take(2).map { artist ->
-                            SearchSuggestion(
-                                SearchSuggestion.SuggestionKind.ARTIST, artist.name,
-                                query = artist.name, artworkUrl = artist.artworkUrl,
-                            )
-                        }
-                        val albums = result.value.items.filterIsInstance<SearchItem.Album>().take(2).map { album ->
-                            SearchSuggestion(
-                                SearchSuggestion.SuggestionKind.ALBUM, album.title, album.artist,
-                                query = album.title, artworkUrl = album.artworkUrl,
-                            )
-                        }
-                        suggestionCache[key] = (songs + artists + albums).distinctBy {
-                            "${it.kind}|${it.title.lowercase()}|${it.subtitle.lowercase()}"
-                        }
-                        publishSuggestions(key, loading = completionCache[key] == null)
-                    }
-                    is AppResult.Err -> if (suggestionsQuery == key) _ui.value = _ui.value.copy(
-                        suggestionsLoading = false,
-                        suggestionsError = result.message,
-                    )
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -225,29 +174,25 @@ class SearchViewModel(
         }
     }
 
+    /**
+     * While typing we only offer text completions. Catalogue rows (songs,
+     * artists, albums) appear after the query is submitted, so the list never
+     * mixes two different kinds of result.
+     */
     private fun publishSuggestions(key: String, loading: Boolean) {
         if (suggestionsQuery != key) return
-        val completions = completionCache[key].orEmpty().take(5).map { query ->
-            SearchSuggestion(SearchSuggestion.SuggestionKind.QUERY, query, query = query)
-        }
-        val tracks = suggestionCache[key].orEmpty()
-        val recent = recentSuggestions()
-        val combined = (tracks + completions).distinctBy {
-            "${it.kind}|${it.title.lowercase()}|${it.subtitle.lowercase()}"
-        }
+        val completions = completionCache[key].orEmpty()
+            .map(String::trim)
+            .filter { it.isNotEmpty() && !it.equals(key, ignoreCase = true) }
+            .distinctBy { it.lowercase() }
+            .take(MAX_TEXT_SUGGESTIONS)
+            .map { query -> SearchSuggestion(SearchSuggestion.SuggestionKind.QUERY, query, query = query) }
         _ui.value = _ui.value.copy(
-            // While a query is present, show only matches for that query.
-            // Search history is reserved for the cleared placeholder state.
-            suggestions = combined,
+            suggestions = completions,
             suggestionsLoading = loading,
             suggestionsError = null,
         )
     }
-
-    private fun recentSuggestions(): List<SearchSuggestion> =
-        _ui.value.recent.take(5).map { q ->
-            SearchSuggestion(kind = SearchSuggestion.SuggestionKind.RECENT, title = q, query = q)
-        }
 
     fun selectSuggestion(suggestion: SearchSuggestion): String {
         val selectedQuery = suggestion.query ?: when (suggestion.kind) {
@@ -263,15 +208,22 @@ class SearchViewModel(
         viewModelScope.launch { history.clear() }
     }
 
+    fun removeRecent(query: String) {
+        viewModelScope.launch { history.remove(query) }
+    }
+
     fun setSection(section: SearchSection) {
         _ui.value = _ui.value.copy(section = section)
     }
 
     override fun onCleared() {
         job?.cancel()
-        suggestionJob?.cancel()
         completionJob?.cancel()
         super.onCleared()
+    }
+
+    companion object {
+        private const val MAX_TEXT_SUGGESTIONS = 8
     }
 
     class Factory(

@@ -47,8 +47,15 @@ class StreamProbe(
                 .apply { headers.forEach { (k, v) -> header(k, v) } }
                 .build()
             http.newCall(req).execute().use { resp ->
-                val code = resp.code
-                if (acceptHttpCode(code)) Verdict.Accept else Verdict.Reject(code)
+                val verdict = validateResponse(
+                    code = resp.code,
+                    contentRange = resp.header("Content-Range"),
+                    contentLength = resp.body?.contentLength() ?: -1L,
+                    expectedTotal = total,
+                    requestedLastByte = total?.minus(1),
+                )
+                android.util.Log.d("EchoWaveProbe", "probe verdict=$verdict")
+                verdict
             }
         } catch (_: IOException) {
             // Timeout/reset: ExoPlayer has its own retry; don't burn a client.
@@ -63,5 +70,51 @@ class StreamProbe(
 
         /** 2xx + 405 (HEAD refused outright; GET will follow) accept. */
         fun acceptHttpCode(code: Int): Boolean = (code in 200..299) || code == 405
+
+        /**
+         * Decides whether a ranged probe response proves the whole resource is
+         * fetchable. A preview URL serves the first ~1 MiB and 403s the last
+         * byte; some hosts instead answer a last-byte range with a 206 prefix,
+         * which the Content-Range check catches. Pure for unit tests.
+         */
+        fun validateResponse(
+            code: Int,
+            contentRange: String?,
+            contentLength: Long,
+            expectedTotal: Long?,
+            requestedLastByte: Long?,
+        ): Verdict {
+            if (!acceptHttpCode(code)) return Verdict.Reject(code)
+            if (code == 405) return Verdict.Accept
+            if (expectedTotal == null || expectedTotal <= 0L || requestedLastByte == null) {
+                return Verdict.Accept
+            }
+            if (code == 206) {
+                val parsed = parseContentRange(contentRange) ?: return Verdict.Accept
+                if (parsed.total != expectedTotal) return Verdict.Reject(code)
+                // Serving a prefix when the last byte was requested is a
+                // truncated preview even though the status looks healthy.
+                if (parsed.start != requestedLastByte || parsed.endInclusive != requestedLastByte) {
+                    return Verdict.Reject(code)
+                }
+                return Verdict.Accept
+            }
+            // 200 to a ranged request: the server ignored Range. Only a
+            // full-size body is safe; a short body is another preview flavour.
+            if (contentLength in 1 until expectedTotal) return Verdict.Reject(code)
+            return Verdict.Accept
+        }
+
+        private data class Range(val start: Long, val endInclusive: Long, val total: Long)
+
+        private fun parseContentRange(header: String?): Range? {
+            val match = header?.trim()?.let { CONTENT_RANGE_PATTERN.matchEntire(it) } ?: return null
+            val start = match.groupValues[1].toLongOrNull() ?: return null
+            val endInclusive = match.groupValues[2].toLongOrNull() ?: return null
+            val total = match.groupValues[3].toLongOrNull() ?: return null
+            return Range(start, endInclusive, total)
+        }
+
+        private val CONTENT_RANGE_PATTERN = Regex("""bytes\s+(\d+)-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)
     }
 }

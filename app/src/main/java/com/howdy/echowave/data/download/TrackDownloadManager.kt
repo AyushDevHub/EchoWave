@@ -20,13 +20,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -75,9 +79,27 @@ class TrackDownloadManager(
 
     internal val activeKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     internal val activeJobs = ConcurrentHashMap<String, Job>()
+    /** Manual "Keep"/Download requests that arrived while a cache was being written. */
+    internal val pendingPromotions = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     internal val downloadSlots = Semaphore(3)
     internal val _downloads = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
     val downloads: StateFlow<Map<String, DownloadProgress>> = _downloads.asStateFlow()
+
+    /** Reactive, persisted Downloads + Cache entries for the On-device UI. */
+    val offlineEntries: StateFlow<List<DownloadedTrackEntity>> =
+        downloadedTrackDao.observeAll()
+            .stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
+
+    /** Reactive total of managed audio files, used for cap status banners. */
+    val managedBytes: StateFlow<Long> =
+        downloadedTrackDao.observeAll()
+            .map { entries ->
+                entries.sumOf { entity ->
+                    val file = File(entity.filePath)
+                    if (file.exists()) file.length() else entity.sizeBytes ?: 0L
+                }
+            }
+            .stateIn(applicationScope, SharingStarted.Eagerly, 0L)
 
     internal val notificationManager: android.app.NotificationManager? by lazy {
         runCatching {
@@ -104,13 +126,90 @@ class TrackDownloadManager(
     /** Returns true if the track is already downloaded and the file still exists. */
     suspend fun isTrackDownloaded(title: String, artist: String): Boolean {
         val key = makeDownloadKey(title, artist)
-        val existing = runCastingCatchNull { downloadedTrackDao.findByTrackKey(key) }
+        val existing = runCatching { downloadedTrackDao.findByTrackKey(key) }.getOrNull()
         if (existing != null) {
-            return runCatching {
-                File(existing.filePath).exists() && File(existing.filePath).length() > 0
-            }.getOrDefault(false)
+            return fileStillPresent(existing)
         }
         return false
+    }
+
+    /**
+     * Total bytes occupied by app-managed offline audio (permanent downloads +
+     * temporary cache). Imported user audio is not part of this budget.
+     */
+    suspend fun managedStorageBytes(): Long =
+        downloadedTrackDao.getAllList().sumOf { entity ->
+            val file = File(entity.filePath)
+            if (file.exists()) file.length() else entity.sizeBytes ?: 0L
+        }
+
+    /**
+     * Promotes a temporary cache entry to a permanent download without moving
+     * or re-downloading the file. Returns true when the track is now permanent.
+     */
+    suspend fun promoteCache(trackKey: String): Boolean {
+        val existing = runCatching { downloadedTrackDao.findByTrackKey(trackKey) }.getOrNull()
+            ?: return false
+        if (!fileStillPresent(existing)) return false
+        if (existing.cacheExpiresAtMs == null) return true
+        val updated = downloadedTrackDao.promoteToPermanent(trackKey, System.currentTimeMillis())
+        if (updated > 0) {
+            updateCompletedProgress(existing, permanent = true)
+        }
+        return updated > 0
+    }
+
+    suspend fun promoteCache(title: String, artist: String): Boolean =
+        promoteCache(makeDownloadKey(title, artist))
+
+    /**
+     * Promotes an existing cache or, if its download is still in flight,
+     * defers the promotion until the file is registered.
+     */
+    fun requestPromotion(title: String, artist: String) {
+        val key = makeDownloadKey(title, artist)
+        synchronized(this) {
+            if (activeKeys.contains(key)) {
+                pendingPromotions.add(key)
+                return
+            }
+        }
+        applicationScope.launch(Dispatchers.IO) { promoteCache(key) }
+    }
+
+    /** Deletes a managed file and its Room row. */
+    suspend fun deleteOfflineEntry(trackKey: String) {
+        val existing = runCatching { downloadedTrackDao.findByTrackKey(trackKey) }.getOrNull()
+        if (existing != null) {
+            runCatching { File(existing.filePath).delete() }
+            downloadedTrackDao.deleteByTrackKey(trackKey)
+        }
+        _downloads.update { it - trackKey }
+    }
+
+    /**
+     * Manual Download / Keep action. Promotes an existing cache in place;
+     * otherwise starts a permanent download. Manual downloads are never
+     * blocked by the automatic storage cap.
+     */
+    fun downloadOrPromote(
+        title: String,
+        artist: String,
+        trackId: String,
+        album: String? = null,
+        artworkUrl: String? = null,
+        durationMs: Long? = null,
+    ) {
+        downloadTrack(
+            title = title,
+            artist = artist,
+            trackId = trackId,
+            album = album,
+            artworkUrl = artworkUrl,
+            durationMs = durationMs,
+            cacheExpiresAtMs = null,
+            promoteExistingCache = true,
+        )
     }
 
     /**
@@ -126,12 +225,28 @@ class TrackDownloadManager(
         album: String? = null,
         artworkUrl: String? = null,
         durationMs: Long? = null,
+        cacheExpiresAtMs: Long? = null,
+        promoteExistingCache: Boolean = false,
     ) {
         val key = makeDownloadKey(title, artist)
         synchronized(this) {
-            if (!activeKeys.add(key)) return
+            if (!activeKeys.add(key)) {
+                if (promoteExistingCache) pendingPromotions.add(key)
+                return
+            }
+            if (promoteExistingCache) pendingPromotions.add(key)
             val job = applicationScope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
-                runDownloadJob(key, title, artist, trackId, album, artworkUrl, durationMs)
+                runDownloadJob(
+                    key = key,
+                    title = title,
+                    artist = artist,
+                    trackId = trackId,
+                    album = album,
+                    artworkUrl = artworkUrl,
+                    durationMs = durationMs,
+                    cacheExpiresAtMs = cacheExpiresAtMs,
+                    promoteExistingCache = promoteExistingCache,
+                )
             }
             activeJobs[key] = job
             job.start()
@@ -140,6 +255,7 @@ class TrackDownloadManager(
 
     fun cancelDownload(key: String) {
         activeKeys.remove(key)
+        pendingPromotions.remove(key)
         val job = activeJobs.remove(key)
         job?.cancel()
         _downloads.update { it - key }
@@ -162,6 +278,8 @@ class TrackDownloadManager(
         album: String?,
         artworkUrl: String?,
         durationMs: Long?,
+        cacheExpiresAtMs: Long? = null,
+        promoteExistingCache: Boolean = false,
     ) {
         try {
             downloadSlots.acquire()
@@ -170,28 +288,37 @@ class TrackDownloadManager(
             return
         }
 
-        // Already downloaded? Skip.
-        val existing = runCastingCatchNull { downloadedTrackDao.findByTrackKey(key) }
-        if (existing != null) {
-            val fileStillPresent = runCatching {
-                File(existing.filePath).exists() && File(existing.filePath).length() > 0
-            }.getOrDefault(false)
-            if (fileStillPresent) {
-                downloadSlots.release()
-                forgetDownloadKey(key)
-                return
+        // Already downloaded or cached? Reuse the existing file. An explicit
+        // manual Download requests promotion instead of starting a second copy.
+        val existing = runCatching { downloadedTrackDao.findByTrackKey(key) }.getOrNull()
+        if (existing != null && fileStillPresent(existing)) {
+            val promote = promoteExistingCache || promoteNow(key)
+            if (promote) {
+                if (existing.cacheExpiresAtMs != null) {
+                    downloadedTrackDao.promoteToPermanent(key, System.currentTimeMillis())
+                }
+                updateCompletedProgress(existing, permanent = true)
             }
+            downloadSlots.release()
+            forgetDownloadKey(key)
+            return
         }
+
+        val effectiveCacheExpiry = if (cacheExpiresAtMs != null && promoteNow(key)) null else cacheExpiresAtMs
 
         val notifId = key.hashCode()
         updateProgress(
-            DownloadProgress(key = key, title = title, artist = artist, progressPercent = 0, artworkUrl = artworkUrl),
+            DownloadProgress(
+                key = key, title = title, artist = artist, progressPercent = 0,
+                artworkUrl = artworkUrl, cacheExpiresAtMs = effectiveCacheExpiry,
+            ),
         )
         runCatching {
             showDownloadNotification(notifId, key, title, artist, 0, false, "Preparing download...")
         }
 
         var destinationFile: File? = null
+        var registered = false
         try {
             // 1. Resolve the stream URL from the catalog.
             when (val result = streamResolver.resolve(trackId)) {
@@ -201,6 +328,7 @@ class TrackDownloadManager(
                             key = key, title = title, artist = artist,
                             error = result.message ?: "Stream resolution failed.",
                             artworkUrl = artworkUrl,
+                            cacheExpiresAtMs = effectiveCacheExpiry,
                         ),
                     )
                     runCatching {
@@ -217,6 +345,7 @@ class TrackDownloadManager(
                             DownloadProgress(
                                 key = key, title = title, artist = artist,
                                 error = "Could not create download location.",
+                                cacheExpiresAtMs = effectiveCacheExpiry,
                             ),
                         )
                         return
@@ -230,6 +359,7 @@ class TrackDownloadManager(
                     val dlUrl = streamInfo.url
                     if (isGoogleVideoUrl(dlUrl)) {
                         val knownLength = probeContentLength(dlUrl, downloadHeaders)
+                            ?: declaredContentLength(dlUrl)
                         if (knownLength != null) {
                             downloadInRanges(
                                 url = dlUrl,
@@ -248,6 +378,7 @@ class TrackDownloadManager(
                                             bytesDownloaded = downloadedBytes,
                                             totalBytes = total,
                                             artworkUrl = artworkUrl,
+                                            cacheExpiresAtMs = effectiveCacheExpiry,
                                         ),
                                     )
                                 },
@@ -257,7 +388,7 @@ class TrackDownloadManager(
                                 downloadKey = key,
                                 url = dlUrl,
                                 target = destinationFile!!,
-                                expectedContentLength = null,
+                                expectedContentLength = declaredContentLength(dlUrl),
                             ) { downloadedBytes, totalBytes ->
                                 val total = totalBytes.takeIf { it > 0L } ?: -1L
                                 val progress = if (total > 0L) ((downloadedBytes * 100) / total).toInt().coerceIn(0, 100) else 0
@@ -268,6 +399,7 @@ class TrackDownloadManager(
                                         bytesDownloaded = downloadedBytes,
                                         totalBytes = total,
                                         artworkUrl = artworkUrl,
+                                        cacheExpiresAtMs = effectiveCacheExpiry,
                                     ),
                                 )
                             }
@@ -277,7 +409,7 @@ class TrackDownloadManager(
                             downloadKey = key,
                             url = dlUrl,
                             target = destinationFile!!,
-                            expectedContentLength = null,
+                            expectedContentLength = declaredContentLength(dlUrl),
                         ) { downloadedBytes, totalBytes ->
                             val total = totalBytes.takeIf { it > 0L } ?: -1L
                             val progress = if (total > 0L) ((downloadedBytes * 100) / total).toInt().coerceIn(0, 100) else 0
@@ -288,6 +420,7 @@ class TrackDownloadManager(
                                     bytesDownloaded = downloadedBytes,
                                     totalBytes = total,
                                     artworkUrl = artworkUrl,
+                                    cacheExpiresAtMs = effectiveCacheExpiry,
                                 ),
                             )
                         }
@@ -309,8 +442,10 @@ class TrackDownloadManager(
                             sizeBytes = destinationFile!!.length(),
                             quality = "standard",
                             downloadedAt = System.currentTimeMillis(),
+                            cacheExpiresAtMs = effectiveCacheExpiry,
                         ),
                     )
+                    registered = true
 
                     updateProgress(
                         DownloadProgress(
@@ -320,6 +455,7 @@ class TrackDownloadManager(
                             totalBytes = destinationFile!!.length(),
                             isFinished = true,
                             artworkUrl = artworkUrl,
+                            cacheExpiresAtMs = effectiveCacheExpiry,
                         ),
                     )
                     runCatching {
@@ -335,6 +471,7 @@ class TrackDownloadManager(
                     key = key, title = title, artist = artist,
                     error = e.message ?: "Download failed.",
                     artworkUrl = artworkUrl,
+                    cacheExpiresAtMs = effectiveCacheExpiry,
                 ),
             )
             runCatching {
@@ -342,7 +479,46 @@ class TrackDownloadManager(
             }
         } finally {
             downloadSlots.release()
+            if (!registered) {
+                // Never leave a partial file behind: offline-first would
+                // otherwise find it later and replay a truncated track.
+                runCatching { destinationFile?.delete() }
+            } else if (pendingPromotions.remove(key)) {
+                // A manual Download arrived while the cache was being written.
+                runCatching {
+                    downloadedTrackDao.promoteToPermanent(key, System.currentTimeMillis())
+                    downloadedTrackDao.findByTrackKey(key)?.let { entity ->
+                        updateCompletedProgress(entity, permanent = true)
+                    }
+                }
+            }
+            forgetDownloadKey(key)
         }
+    }
+
+    private fun fileStillPresent(entity: DownloadedTrackEntity): Boolean =
+        runCatching {
+            File(entity.filePath).exists() && File(entity.filePath).length() > 0L
+        }.getOrDefault(false)
+
+    /** Reads and clears a pending manual promotion request for [key]. */
+    private fun promoteNow(key: String): Boolean = pendingPromotions.remove(key)
+
+    private fun updateCompletedProgress(entity: DownloadedTrackEntity, permanent: Boolean) {
+        val length = runCatching { File(entity.filePath).length() }.getOrDefault(entity.sizeBytes ?: 0L)
+        updateProgress(
+            DownloadProgress(
+                key = entity.trackKey,
+                title = entity.title,
+                artist = entity.artist,
+                progressPercent = 100,
+                bytesDownloaded = length,
+                totalBytes = length,
+                isFinished = true,
+                artworkUrl = entity.artworkUrl,
+                cacheExpiresAtMs = if (permanent) null else entity.cacheExpiresAtMs,
+            ),
+        )
     }
 
     private suspend fun prepareDestinationFile(title: String, artist: String): File? {
@@ -423,6 +599,13 @@ class TrackDownloadManager(
                     onProgress(bytesRead, totalBytes)
                 }
                 output.flush()
+                if (expectedContentLength != null && expectedContentLength > 0L &&
+                    bytesRead != expectedContentLength
+                ) {
+                    throw java.io.IOException(
+                        "Truncated download: received $bytesRead of $expectedContentLength bytes",
+                    )
+                }
             }
         }
     }
@@ -444,6 +627,10 @@ class TrackDownloadManager(
         runCatching { URI(url).host.orEmpty() }.getOrDefault("").let { host ->
             host == "googlevideo.com" || host.endsWith(".googlevideo.com")
         }
+
+    /** Full resource length advertised by the URL's clen param, when present. */
+    internal fun declaredContentLength(url: String): Long? =
+        url.toHttpUrlOrNull()?.queryParameter("clen")?.toLongOrNull()?.takeIf { it > 0L }
 
     /**
      * Probes the total content length of a googlevideo URL via a 1-byte range request.
@@ -616,6 +803,7 @@ class TrackDownloadManager(
     private fun forgetDownloadKey(key: String) {
         activeKeys.remove(key)
         activeJobs.remove(key)
+        pendingPromotions.remove(key)
     }
 
     private fun audioDirectory(): File {

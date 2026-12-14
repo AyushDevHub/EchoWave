@@ -33,9 +33,25 @@ Published as a GitHub APK release. The existing provider-authorization and conte
 
 Published as a signed GitHub APK release. The existing provider-authorization and content-rights risks remain unresolved and are disclosed in the [release notes](releases/1.0.4.md) and [risk register](RISK_REGISTER.md).
 
-## Unreleased
+## 1.0.6 (2026-12-14)
+
+- Split Library → On device into Downloads, Cache, and Imported sections. Downloads are permanent with a “Saved” badge and are removed 14 days after their last play; Cache entries expire 24 hours after first play and show a countdown with a Keep action; Imported shows user-added audio.
+- Songs played to completion now promote their Cache file to Downloads in place with no re-download. Manual Download also promotes or downloads immediately and is never blocked by the storage cap.
+- Auto-cache pauses and completed songs stay in Cache when the storage cap (1, 1.5, 2, 2.5, or 3 GB) is reached; automation resumes automatically once usage falls below the cap. Settings shows current usage and correct half-GB cap labels.
+- Cache expiry and the 14-day download removal now run at startup and every 30 minutes while the app is open, skipping the currently playing file. Cache cleanup no longer depends on auto-cache being enabled.
+- Removed the auto-download and auto-removal toggles; both rules are always active.
+- Deleting an offline item now removes both its file and its database row.
+- On-device playback now queues the rest of the visible Downloads, Cache, or Imported list and keeps extending it with songs stored on the device instead of online recommendations.
+- Redesigned the On device tab with a cleaner layout, padded tabs and track cards, and a single overflow menu per track.
+- "Add audio from device" now lives in the + button beside Your Library, where it matches the current tab.
+- Rebuilt the first-run and profile onboarding with a centered layout, progress capsules, and genre chips.
+- Fixed Listening Summary cards and metrics so content has even padding and period filters no longer squeeze.
+- Made the Now Playing water waves loop seamlessly without a periodic reset.
+- Search suggestions now show text completions only; recent searches can be removed one by one or cleared at once.
 
 - Reworked Now Playing with centered track information and lyrics, four circular track actions, and layered animated water waves at the bottom edge. The in-app volume slider was removed; use the device volume keys.
+
+## Unreleased
 
 ## 1.0.1 (2026-10-10)
 

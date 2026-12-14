@@ -43,4 +43,18 @@ class SearchHistoryTest {
         repo.save("   ")
         assertEquals(emptyList<String>(), repo.recent.first())
     }
+
+    @Test fun `remove drops only the requested entry`() = runBlocking {
+        val repo = repo()
+        repo.save("one")
+        repo.save("two")
+        repo.save("three")
+        repo.remove("two")
+        assertEquals(listOf("three", "one"), repo.recent.first())
+        repo.remove("missing")
+        assertEquals(listOf("three", "one"), repo.recent.first())
+        repo.remove("three")
+        repo.remove("one")
+        assertEquals(emptyList<String>(), repo.recent.first())
+    }
 }

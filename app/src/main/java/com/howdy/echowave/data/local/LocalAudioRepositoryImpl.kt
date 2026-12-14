@@ -115,6 +115,9 @@ class LocalAudioRepositoryImpl(
         if (file.exists() && !file.delete()) {
             throw IllegalStateException("EchoWave could not remove this audio file.")
         }
+        // Drop the matching offline row so cache/download bookkeeping does not
+        // keep pointing at a file the user deleted.
+        downloadedTrackDao?.deleteByFilePath(file.absolutePath)
     }
 
     override suspend fun fileUri(trackId: String): String? = withContext(Dispatchers.IO) {

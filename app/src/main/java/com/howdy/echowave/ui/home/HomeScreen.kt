@@ -214,8 +214,7 @@ fun HomeScreen(
                             width = featureCardWidth,
                             isCurrent = featuredTrack.id == current?.id,
                             onPlay = {
-                                val index = queuedTracks.indexOfFirst { it.id == featuredTrack.id }
-                                onPlay(queuedTracks, index.coerceAtLeast(0))
+                                onPlay(listOf(featuredTrack), 0)
                             },
                             onOpen = onOpenPlayer,
                         )
@@ -259,8 +258,7 @@ fun HomeScreen(
                 ) {
                     items(rail.take(10)) { t ->
                         PlaylistCard(t) {
-                            val i = rail.indexOfFirst { it.id == t.id }
-                            onPlay(rail, i.coerceAtLeast(0))
+                            onPlay(listOf(t), 0)
                         }
                     }
                 }
@@ -278,8 +276,7 @@ fun HomeScreen(
                 ) {
                     items(charts.take(10)) { t ->
                         PlaylistCard(t) {
-                            val i = charts.indexOfFirst { it.id == t.id }
-                            onPlay(charts, i.coerceAtLeast(0))
+                            onPlay(listOf(t), 0)
                         }
                     }
                 }
@@ -298,8 +295,7 @@ fun HomeScreen(
                 ) {
                     items(personalizedTracks.take(10)) { t ->
                         PlaylistCard(t) {
-                            val i = personalizedTracks.indexOfFirst { it.id == t.id }
-                            onPlay(personalizedTracks, i.coerceAtLeast(0))
+                            onPlay(listOf(t), 0)
                         }
                     }
                 }

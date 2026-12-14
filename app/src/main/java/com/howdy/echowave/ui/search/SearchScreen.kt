@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,7 +29,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -42,15 +40,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -60,7 +56,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -74,6 +69,7 @@ import com.howdy.echowave.domain.model.Track
 import com.howdy.echowave.domain.usecase.SearchTracksUseCase
 import com.howdy.echowave.playback.PlaybackController
 import com.howdy.echowave.ui.components.AppLogo
+import com.howdy.echowave.ui.components.EchoSearchField
 import com.howdy.echowave.ui.components.TrackArtwork
 import kotlinx.coroutines.launch
 
@@ -452,8 +448,7 @@ fun SearchScreen(
     val ui by vm.ui.collectAsState()
     val playbackState by playback.state.collectAsState()
     val context = LocalContext.current
-    var searchFocused by rememberSaveable { mutableStateOf(false) }
-    val suggestionListState = remember(ui.query) { LazyListState() }
+    val suggestionListState = remember { LazyListState() }
     val uiScope = rememberCoroutineScope()
     LaunchedEffect(ui.query) { suggestionListState.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
@@ -466,34 +461,15 @@ fun SearchScreen(
                 color = androidx.compose.material3.MaterialTheme.colorScheme.onBackground)
             AppLogo(size = 42.dp)
         }
-        TextField(
+        EchoSearchField(
             value = ui.query,
             onValueChange = { value ->
                 vm.onQuery(value)
                 uiScope.launch { suggestionListState.scrollToItem(0) }
             },
-            placeholder = { Text("Artists, songs, lyrics and more") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { vm.submitQuery() }),
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (ui.query.isNotEmpty()) IconButton(onClick = {
-                    vm.onQuery("")
-                    uiScope.launch { suggestionListState.scrollToItem(0) }
-                }) {
-                    Icon(Icons.Default.Clear, contentDescription = "Clear search")
-                }
-            },
-            shape = CircleShape,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant,
-                unfocusedContainerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-            ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)
-                .onFocusChanged { searchFocused = it.isFocused },
+            placeholder = "Artists, songs, lyrics and more",
+            onSearch = { vm.submitQuery() },
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
         )
         if (!ui.submitted && ui.query.isNotBlank()) {
             Column(Modifier.fillMaxWidth().weight(1f)) {
@@ -503,13 +479,12 @@ fun SearchScreen(
                         CircularProgressIndicator(Modifier.size(16.dp))
                     }
                 }
-                val catalogSuggestions = ui.suggestions
                 LazyColumn(
                     state = suggestionListState,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 ) {
-                    if (catalogSuggestions.isNotEmpty()) {
-                        item(key = "catalog-suggestion-heading") {
+                    if (ui.suggestions.isNotEmpty()) {
+                        item(key = "suggestion-heading") {
                             Text(
                                 "Suggestions",
                                 Modifier.padding(start = 20.dp, top = 8.dp, bottom = 4.dp),
@@ -519,20 +494,22 @@ fun SearchScreen(
                         }
                     }
                     items(
-                        items = catalogSuggestions,
-                        key = { "catalog:${it.kind}:${it.title}:${it.subtitle}" },
+                        items = ui.suggestions,
+                        key = { "suggestion:${it.kind}:${it.title.lowercase()}" },
                     ) { suggestion ->
                         SuggestionRow(suggestion, ui.query) {
                             val selected = vm.selectSuggestion(suggestion)
-                            searchFocused = false
                             vm.submitQuery(selected)
                         }
                     }
-                    if (!ui.suggestionsLoading && catalogSuggestions.isEmpty()) {
-                        item(key = "suggestions-empty") {
+                    if (!ui.suggestionsLoading) {
+                        item(key = "suggestions-hint") {
                             Text(
-                                if (ui.suggestionsError != null) "Suggestions unavailable. You can still search."
-                                else "No matching suggestions. Press Search to see full results.",
+                                if (ui.suggestionsError != null) {
+                                    "Suggestions unavailable. Press search to continue."
+                                } else {
+                                    "Press search to see songs, albums and artists."
+                                },
                                 Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
@@ -544,12 +521,41 @@ fun SearchScreen(
         }
         when {
             !ui.submitted && ui.query.isNotBlank() -> Unit
-            !ui.submitted && ui.query.isBlank() && searchFocused && ui.recent.isNotEmpty() -> {
-                LazyColumn(contentPadding = PaddingValues(bottom = 18.dp)) {
-                    item { Text("Recently searched", Modifier.padding(start = 20.dp, top = 18.dp, bottom = 10.dp), style = MaterialTheme.typography.titleMedium) }
-                    items(ui.recent, key = { "recent-entry-$it" }) { q ->
-                        SuggestionRow(SearchSuggestion(SearchSuggestion.SuggestionKind.RECENT, q, query = q), "") {
-                            vm.submitQuery(q)
+            !ui.submitted && ui.query.isBlank() && ui.recent.isNotEmpty() -> {
+                Column(Modifier.fillMaxWidth().weight(1f)) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .padding(start = 20.dp, end = 10.dp, top = 14.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Recently searched", Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = vm::clearRecent) { Text("Clear all") }
+                    }
+                    LazyColumn(contentPadding = PaddingValues(bottom = 18.dp)) {
+                        items(ui.recent, key = { "recent-entry-$it" }) { q ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.weight(1f)) {
+                                    SuggestionRow(
+                                        SearchSuggestion(SearchSuggestion.SuggestionKind.RECENT, q, query = q),
+                                        "",
+                                    ) { vm.submitQuery(q) }
+                                }
+                                IconButton(
+                                    onClick = { vm.removeRecent(q) },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Remove $q from recent searches",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -627,7 +633,6 @@ fun SearchScreen(
                                     favorited = top.track.id in favoriteIds,
                                     onPlay = {
                                         if (onPlayRadio != null) onPlayRadio(top.track)
-                                        else if (at >= 0) onPlay(ui.songs, at)
                                         else onPlay(listOf(top.track), 0)
                                     },
                                     onToggleFavorite = { onToggleFavorite(top.track) },
@@ -641,8 +646,7 @@ fun SearchScreen(
                                     track = top.track,
                                     favorited = top.track.id in favoriteIds,
                                     onPlay = {
-                                        if (at >= 0) onPlay(ui.videos, at)
-                                        else onPlay(listOf(top.track), 0)
+                                        onPlay(listOf(top.track), 0)
                                     },
                                     onToggleFavorite = { onToggleFavorite(top.track) },
                                 )
@@ -655,8 +659,7 @@ fun SearchScreen(
                                     track = top.track,
                                     favorited = top.track.id in favoriteIds,
                                     onPlay = {
-                                        if (at >= 0) onPlay(ui.episodes, at)
-                                        else onPlay(listOf(top.track), 0)
+                                        onPlay(listOf(top.track), 0)
                                     },
                                     onToggleFavorite = { onToggleFavorite(top.track) },
                                 )
@@ -709,8 +712,7 @@ fun SearchScreen(
                             favorited = track.id in favoriteIds,
                             isPlaying = playbackState.currentTrack?.id == track.id,
                             onPlay = {
-                                val track = ui.songs[i]
-                                if (onPlayRadio != null) onPlayRadio(track) else onPlay(ui.songs, i)
+                                if (onPlayRadio != null) onPlayRadio(track) else onPlay(listOf(track), 0)
                             },
                             onToggleFavorite = { onToggleFavorite(track) },
                             onAddToQueue = { onAddToQueue?.invoke(track); Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show() },
@@ -774,7 +776,7 @@ fun SearchScreen(
                             track = track,
                             favorited = track.id in favoriteIds,
                             isPlaying = playbackState.currentTrack?.id == track.id,
-                            onPlay = { onPlay(ui.videos, i) },
+                            onPlay = { onPlay(listOf(track), 0) },
                             onToggleFavorite = { onToggleFavorite(track) },
                             onAddToQueue = { onAddToQueue?.invoke(track); Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show() },
                             onPlayNext = { onPlayNext?.invoke(track); Toast.makeText(context, "Added to play next", Toast.LENGTH_SHORT).show() },
@@ -795,7 +797,7 @@ fun SearchScreen(
                             track = track,
                             favorited = track.id in favoriteIds,
                             isPlaying = playbackState.currentTrack?.id == track.id,
-                            onPlay = { onPlay(ui.episodes, i) },
+                            onPlay = { onPlay(listOf(track), 0) },
                             onToggleFavorite = { onToggleFavorite(track) },
                             onAddToQueue = { onAddToQueue?.invoke(track); Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show() },
                             onPlayNext = { onPlayNext?.invoke(track); Toast.makeText(context, "Added to play next", Toast.LENGTH_SHORT).show() },

@@ -12,6 +12,9 @@ data class DownloadProgress(
     val isFinished: Boolean = false,
     val error: String? = null,
     val artworkUrl: String? = null,
+    /** Non-null while this is a temporary auto-cache entry. */
+    val cacheExpiresAtMs: Long? = null,
+    val isCache: Boolean = cacheExpiresAtMs != null,
 )
 
 /** Terminal state of a download. */

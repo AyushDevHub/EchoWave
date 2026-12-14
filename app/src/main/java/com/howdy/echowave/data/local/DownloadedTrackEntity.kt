@@ -24,4 +24,8 @@ data class DownloadedTrackEntity(
     val sizeBytes: Long? = null,
     val quality: String,
     val downloadedAt: Long = System.currentTimeMillis(),
+    /** Last time this downloaded track was played (epoch ms). 0 = never played. */
+    val lastPlayedAtMs: Long = 0L,
+    /** If set, this is a temporary auto-cache that expires at this epoch ms. Null = permanent download. */
+    val cacheExpiresAtMs: Long? = null,
 )

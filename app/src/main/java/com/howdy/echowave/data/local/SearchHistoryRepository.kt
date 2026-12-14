@@ -33,6 +33,19 @@ class SearchHistoryRepository(
         store.edit { prefs -> prefs.remove(QUERIES) }
     }
 
+    /** Removes a single entry, keeping the rest of the history intact. */
+    suspend fun remove(query: String) {
+        store.edit { prefs ->
+            val current = prefs[QUERIES]?.split(SEP)?.filter { it.isNotBlank() } ?: emptyList()
+            val remaining = current.filterNot { it == query }
+            if (remaining.isEmpty()) {
+                prefs.remove(QUERIES)
+            } else {
+                prefs[QUERIES] = remaining.joinToString(SEP)
+            }
+        }
+    }
+
     companion object {
         const val MAX = 10
         internal const val SEP = ""

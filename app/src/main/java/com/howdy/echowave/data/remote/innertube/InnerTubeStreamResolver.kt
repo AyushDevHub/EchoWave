@@ -24,12 +24,57 @@ class InnerTubeStreamResolver(
     private val visitors: VisitorStore = VisitorStore.inMemory(),
     private val probe: StreamProbe = StreamProbe(),
     private val registry: StreamRegistry = StreamRegistry(),
+    /** One-shot visitor rotation for stale/burned sessions. Injectable for tests. */
+    private val refreshVisitor: suspend () -> String? = {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { VisitorBootstrap.fetch() }
+    },
 ) : StreamResolver {
     override val name = "innertube-primary"
 
-    override suspend fun resolve(trackId: String): AppResult<StreamInfo> = coroutineScope {
+    override suspend fun resolve(trackId: String): AppResult<StreamInfo> {
         val visitor = visitors.current()
         android.util.Log.d("EchoWaveResolve", "visitorPresent=${visitor != null}")
+        val first = attemptResolve(trackId, visitor)
+        if (first is ResolveAttempt.Success) return AppResult.Ok(first.info)
+        val failure = first as ResolveAttempt.Failure
+
+        // A stale/burned visitorData makes googlevideo mint preview URLs that
+        // serve ~1 MiB and then 403. The probe rejects them, so rotate the
+        // visitor once rather than handing playback a URL we know is
+        // truncated. All-clients-excluded means every refusal belongs to the
+        // old session too, so the same rotation is the right recovery.
+        if (failure.previewRejected || failure.allClientsExcluded) {
+            val fresh = runCatching { refreshVisitor() }.getOrNull()
+            if (fresh != null && fresh != visitor && visitors.offer(fresh)) {
+                android.util.Log.d("EchoWaveResolve", "visitor rotated, retrying trackId=$trackId")
+                // Refusals describe URLs minted under the old session and
+                // must not hide every client from the fresh one.
+                registry.resetExclusions(trackId)
+                val second = attemptResolve(trackId, fresh)
+                return when (second) {
+                    is ResolveAttempt.Success -> AppResult.Ok(second.info)
+                    is ResolveAttempt.Failure -> AppResult.Err(failureMessage(trackId, second.reasons))
+                }
+            }
+        }
+        return AppResult.Err(failureMessage(trackId, failure.reasons))
+    }
+
+    private sealed interface ResolveAttempt {
+        data class Success(val info: StreamInfo) : ResolveAttempt
+        data class Failure(
+            val reasons: List<String>,
+            val previewRejected: Boolean,
+            val allClientsExcluded: Boolean,
+        ) : ResolveAttempt
+    }
+
+    /**
+     * One full pass over the client list. A URL is returned only after the
+     * probe positively accepts it; probe-rejected URLs are never handed to
+     * playback, even as a "last resort".
+     */
+    private suspend fun attemptResolve(trackId: String, visitor: String?): ResolveAttempt = coroutineScope {
         val skipped = registry.excludedFor(trackId)
         if (skipped.isNotEmpty()) {
             android.util.Log.d("EchoWaveResolve", "skipped refused clients: $skipped")
@@ -43,18 +88,28 @@ class InnerTubeStreamResolver(
             }
         }
         val reasons = mutableListOf<String>()
+        var previewRejected = false
         val tokenless: List<PlayerAttempt> = listOf(
             PlayerAttempt("visionos", VISIONOS_CLIENT_ID, VISIONOS_CLIENT_VERSION, playerBodyVisionOs(trackId, visitor), apiKey = null),
             PlayerAttempt("androidvr", ANDROID_VR_CLIENT_ID, ANDROID_VR_CLIENT_VERSION, playerBodyAndroidVr(trackId, visitor)),
             PlayerAttempt("tv", TV_CLIENT_ID, TV_CLIENT_VERSION, playerBodyTv(trackId, visitor)),
         ).filter { it.label !in skipped }
+
         for (attempt in tokenless) {
             val parsed = playerAttempt(trackId, attempt)
             val info = parsed.getOrNull()
-            if (info != null && probeAccept(trackId, attempt.label, info)) {
-                registry.record(info.url, trackId, attempt.label)
-                potJob.cancel()
-                return@coroutineScope AppResult.Ok(info)
+            if (info != null) {
+                when (val verdict = probeVerdict(trackId, attempt.label, info.url)) {
+                    is StreamProbe.Verdict.Accept -> {
+                        registry.record(info.url, trackId, attempt.label)
+                        potJob.cancel()
+                        return@coroutineScope ResolveAttempt.Success(info)
+                    }
+                    is StreamProbe.Verdict.Reject -> {
+                        if (verdict.code == 403) previewRejected = true
+                        reasons += "${attempt.label}:probe-http-${verdict.code}"
+                    }
+                }
             }
             parsed.exceptionOrNull()?.let { reasons += "${attempt.label}:${it.message}" }
         }
@@ -69,20 +124,31 @@ class InnerTubeStreamResolver(
         for (attempt in potted) {
             val parsed = playerAttempt(trackId, attempt)
             val info = parsed.getOrNull()
-            if (info != null && probeAccept(trackId, attempt.label, info)) {
-                val withPot = attachPoToken(
+            if (info != null) {
+                // Probe the URL WITH the pot attached — the media server
+                // requires pot= for access, so probing without it can 403
+                // a URL that would play fine once the token is attached.
+                val infoToProbe = attachPoToken(
                     info.copy(poToken = token?.streamingDataPoToken ?: info.poToken),
                 )
-                logResolved(trackId, attempt.label, withPot)
-                registry.record(withPot.url, trackId, attempt.label)
-                return@coroutineScope AppResult.Ok(withPot)
+                when (val verdict = probeVerdict(trackId, attempt.label, infoToProbe.url)) {
+                    is StreamProbe.Verdict.Accept -> {
+                        logResolved(trackId, attempt.label, infoToProbe)
+                        registry.record(infoToProbe.url, trackId, attempt.label)
+                        return@coroutineScope ResolveAttempt.Success(infoToProbe)
+                    }
+                    is StreamProbe.Verdict.Reject -> {
+                        if (verdict.code == 403) previewRejected = true
+                        reasons += "${attempt.label}:probe-http-${verdict.code}"
+                    }
+                }
             }
             parsed.exceptionOrNull()?.let { reasons += "${attempt.label}:${it.message}" }
         }
-        // Cancel mint if still running (all paths failed but job may linger).
-        potJob.cancel()
-        AppResult.Err(
-            EchoWaveError.StreamUnavailable(trackId).userMessage() + " (${reasons.joinToString(" | ")})",
+        ResolveAttempt.Failure(
+            reasons = reasons,
+            previewRejected = previewRejected,
+            allClientsExcluded = tokenless.isEmpty() && potted.isEmpty(),
         )
     }
 
@@ -124,17 +190,22 @@ class InnerTubeStreamResolver(
         }
     }
 
-    private suspend fun probeAccept(trackId: String, label: String, info: StreamInfo): Boolean {
-        return when (val v = probe.probe(info.url)) {
+    private suspend fun probeVerdict(trackId: String, label: String, url: String): StreamProbe.Verdict {
+        return when (val verdict = probe.probe(url)) {
             is StreamProbe.Verdict.Accept -> {
                 android.util.Log.d("EchoWaveResolve", "probe accept trackId=$trackId via=$label")
-                true
+                verdict
             }
             is StreamProbe.Verdict.Reject -> {
-                android.util.Log.e("EchoWaveResolve", "probe reject trackId=$trackId via=$label code=${v.code}")
-                false
+                android.util.Log.e("EchoWaveResolve", "probe reject trackId=$trackId via=$label code=${verdict.code}")
+                verdict
             }
         }
+    }
+
+    private fun failureMessage(trackId: String, reasons: List<String>): String {
+        val base = EchoWaveError.StreamUnavailable(trackId).userMessage()
+        return if (reasons.isEmpty()) base else "$base (${reasons.joinToString(" | ")})"
     }
 
     private fun logResolved(trackId: String, label: String, info: StreamInfo) {

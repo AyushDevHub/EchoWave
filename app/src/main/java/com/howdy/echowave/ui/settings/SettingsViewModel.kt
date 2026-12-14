@@ -34,6 +34,10 @@ class SettingsViewModel(
     val onboardingCompleted = repo.onboardingCompleted.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val dnaEnabled: StateFlow<Boolean> = (dnaRepo?.observeEnabled() ?: flowOf(true))
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val autoDownloadCapBytes: StateFlow<Long> = repo.autoDownloadCapBytes
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SettingsRepository.DEFAULT_AUTO_DOWNLOAD_CAP_BYTES)
+    val autoCacheEnabled: StateFlow<Boolean> = repo.autoCacheEnabled
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
     private val _isResettingDna = MutableStateFlow(false)
     val isResettingDna = _isResettingDna.asStateFlow()
     private val _dnaError = MutableStateFlow<String?>(null)
@@ -63,6 +67,14 @@ class SettingsViewModel(
                 _dnaError.value = "Music DNA setting could not be saved."
             }
         }
+    }
+
+    fun setAutoDownloadCapBytes(bytes: Long) {
+        viewModelScope.launch { runCatching { repo.setAutoDownloadCapBytes(bytes) } }
+    }
+
+    fun setAutoCacheEnabled(enabled: Boolean) {
+        viewModelScope.launch { runCatching { repo.setAutoCacheEnabled(enabled) } }
     }
 
     fun resetDna() {
