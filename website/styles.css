@@ -84,6 +84,15 @@ svg.gh{width:22px;height:22px;fill:currentColor}
 .sw button:hover{transform:scale(1.15)}.sw button.on{border-color:var(--cream);box-shadow:0 0 0 2px var(--s)}
 .tan .sw button.on{border-color:var(--ink)}
 
+/* app preview */
+.preview{display:flex;flex-direction:column;gap:16px;padding:30px;background:var(--lift);border:1px solid #2c261f}
+.preview .tag{margin-bottom:10px}
+.preview-wrap{display:flex;gap:16px;overflow:auto;padding-bottom:10px;scrollbar-width:none}
+.preview-wrap::-webkit-scrollbar{display:none}
+.preview-card{flex:none;width:430px;background:var(--bg);border:1px solid #2c2420;border-radius:34px;padding:14px;box-shadow:0 24px 40px -20px #000}
+.preview-card img{width:100%;height:auto;display:block;border-radius:26px}
+.preview-card p.tag{font-size:1rem;margin-bottom:10px}
+
 /* steps */
 ol{list-style:none;counter-reset:s;display:grid;gap:12px;margin-top:6px}
 li{counter-increment:s;padding-left:46px;position:relative;color:var(--ink)}
@@ -125,4 +134,6 @@ footer img{width:28px;border-radius:8px}footer a{margin-left:auto;display:flex;a
  .sticky{display:flex}
  footer{padding-bottom:20px}footer a{margin-left:0}
 }
+.preview-card{width:100%}
+.preview-wrap{overflow:visible;display:flex;flex-direction:column;gap:14px;padding-bottom:0}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.tile{opacity:1;transform:none}}

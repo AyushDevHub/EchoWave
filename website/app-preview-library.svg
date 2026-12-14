@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200">
+  <defs>
+    <linearGradient id="bgGrad2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#161411"/>
+      <stop offset="100%" stop-color="#0f0e0c"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Phone body -->
+  <rect x="0" y="0" width="900" height="1200" rx="96" fill="url(#bgGrad2)"/>
+  <rect x="14" y="14" width="872" height="1172" rx="88" fill="none" stroke="#2a2420" stroke-width="2"/>
+
+  <!-- Status bar -->
+  <circle cx="450" cy="44" r="4" fill="#c0502d"/>
+
+  <!-- Header -->
+  <text x="140" y="170" font-family="Caprasimo, Georgia, serif" font-size="42" fill="#e8d7c1">Your Library</text>
+  <rect x="140" y="205" width="320" height="52" rx="26" fill="#2a2420"/>
+  <text x="176" y="238" font-family="Alegreya Sans, sans-serif" font-size="24" fill="#a79a88">Search songs, artists&hellip;</text>
+
+  <!-- Tabs -->
+  <g transform="translate(140, 300)">
+    <rect x="0" y="0" width="160" height="44" rx="22" fill="#2a2420"/>
+    <text x="80" y="28" font-family="Alegreya Sans, sans-serif" font-size="22" fill="#c0502d" text-anchor="middle" font-weight="700">Downloads</text>
+    <rect x="190" y="0" width="160" height="44" rx="22" fill="#1a1512"/>
+    <text x="270" y="28" font-family="Alegreya Sans, sans-serif" font-size="22" fill="#8a7d6e" text-anchor="middle">Cache</text>
+    <rect x="380" y="0" width="160" height="44" rx="22" fill="#1a1512"/>
+    <text x="460" y="28" font-family="Alegreya Sans, sans-serif" font-size="22" fill="#8a7d6e" text-anchor="middle">Imported</text>
+  </g>
+
+  <!-- Track cards -->
+  <g transform="translate(140, 390)">
+    <!-- Card 1 -->
+    <rect x="0" y="0" width="620" height="130" rx="24" fill="#1a1512" stroke="#2a2420" stroke-width="1"/>
+    <circle cx="90" cy="65" r="50" fill="#c0502d"/>
+    <circle cx="90" cy="65" r="34" fill="#161411"/>
+    <text x="180" y="58" font-family="Caprasimo, Georgia, serif" font-size="28" fill="#e8d7c1">Raaton Ka Safar</text>
+    <text x="180" y="96" font-family="Alegreya Sans, sans-serif" font-size="20" fill="#a79a88">Kabir · Dusk</text>
+    <rect x="520" y="36" width="80" height="58" rx="29" fill="#2a2420"/>
+    <text x="560" y="70" font-family="Alegreya Sans, sans-serif" font-size="18" fill="#c0502d" text-anchor="middle" font-weight="700">Saved</text>
+
+    <!-- Card 2 -->
+    <rect x="0" y="160" width="620" height="130" rx="24" fill="#1a1512" stroke="#2a2420" stroke-width="1"/>
+    <circle cx="90" cy="225" r="50" fill="#a08560"/>
+    <circle cx="90" cy="225" r="34" fill="#161411"/>
+    <text x="180" y="218" font-family="Caprasimo, Georgia, serif" font-size="28" fill="#e8d7c1">Woh Raat Thi</text>
+    <text x="180" y="256" font-family="Alegreya Sans, sans-serif" font-size="20" fill="#a79a88">Aria Mehra · Nightfall</text>
+    <rect x="520" y="196" width="80" height="58" rx="29" fill="#2a2420"/>
+    <text x="560" y="230" font-family="Alegreya Sans, sans-serif" font-size="16" fill="#8a7d6e" text-anchor="middle">24h left</text>
+
+    <!-- Card 3 -->
+    <rect x="0" y="320" width="620" height="130" rx="24" fill="#1a1512" stroke="#2a2420" stroke-width="1"/>
+    <circle cx="90" cy="385" r="50" fill="#2a2420"/>
+    <circle cx="90" cy="385" r="34" fill="#161411"/>
+    <text x="180" y="378" font-family="Caprasimo, Georgia, serif" font-size="28" fill="#e8d7c1">Dil Ne Kaha</text>
+    <text x="180" y="416" font-family="Alegreya Sans, sans-serif" font-size="20" fill="#a79a88">Imported · Local file</text>
+    <rect x="520" y="356" width="80" height="58" rx="29" fill="#2a2420"/>
+    <text x="560" y="390" font-family="Alegreya Sans, sans-serif" font-size="16" fill="#8a7d6e" text-anchor="middle">Imported</text>
+  </g>
+
+  <!-- Floating action button -->
+  <circle cx="740" cy="1040" r="56" fill="#c0502d"/>
+  <path d="M726 1026 L754 1040 L726 1054 Z" fill="#161411"/>
+
+  <!-- Bottom nav -->
+  <rect x="60" y="1090" width="780" height="80" rx="40" fill="#1a1512" stroke="#2a2420" stroke-width="1"/>
+  <circle cx="225" cy="1130" r="18" fill="#c0502d"/>
+  <circle cx="450" cy="1130" r="14" fill="#8a7d6e"/>
+  <circle cx="675" cy="1130" r="14" fill="#8a7d6e"/>
+</svg>

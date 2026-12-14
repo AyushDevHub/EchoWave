@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#161411"/>
+      <stop offset="100%" stop-color="#0f0e0c"/>
+    </linearGradient>
+    <linearGradient id="vinylGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2a2420"/>
+      <stop offset="100%" stop-color="#1a1512"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="14" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+
+  <!-- Phone body -->
+  <rect x="0" y="0" width="900" height="1200" rx="96" fill="url(#bgGrad)"/>
+  <rect x="14" y="14" width="872" height="1172" rx="88" fill="none" stroke="#2a2420" stroke-width="2"/>
+
+  <!-- Status bar -->
+  <circle cx="450" cy="44" r="4" fill="#c0502d"/>
+  <circle cx="510" cy="44" r="3" fill="#8a7d6e" opacity="0.5"/>
+  <circle cx="390" cy="44" r="3" fill="#8a7d6e" opacity="0.5"/>
+
+  <!-- Now Playing Header -->
+  <text x="140" y="170" font-family="Caprasimo, Georgia, serif" font-size="42" fill="#e8d7c1" letter-spacing="-0.5">Now Playing</text>
+
+  <!-- Album artwork (vinyl) -->
+  <g transform="translate(220, 260)">
+    <circle cx="230" cy="230" r="230" fill="#1a1512" stroke="#c0502d" stroke-width="6"/>
+    <!-- vinyl grooves -->
+    <circle cx="230" cy="230" r="180" fill="none" stroke="#2a2420" stroke-width="1" opacity="0.6"/>
+    <circle cx="230" cy="230" r="150" fill="none" stroke="#2a2420" stroke-width="1" opacity="0.6"/>
+    <circle cx="230" cy="230" r="120" fill="none" stroke="#2a2420" stroke-width="1" opacity="0.6"/>
+    <circle cx="230" cy="230" r="90" fill="none" stroke="#2a2420" stroke-width="1" opacity="0.6"/>
+    <circle cx="230" cy="230" r="60" fill="none" stroke="#2a2420" stroke-width="1" opacity="0.6"/>
+    <circle cx="230" cy="230" r="30" fill="#c0502d"/>
+    <circle cx="230" cy="230" r="14" fill="#161411"/>
+  </g>
+
+  <!-- Track info -->
+  <text x="540" y="580" font-family="Caprasimo, Georgia, serif" font-size="56" fill="#e8d7c1" letter-spacing="-0.6">Shaam Si</text>
+  <text x="540" y="650" font-family="Alegreya Sans, sans-serif" font-size="28" fill="#a79a88">Kabir</text>
+  <text x="540" y="695" font-family="Alegreya Sans, sans-serif" font-size="22" fill="#8a7d6e">Album · Dusk</text>
+
+  <!-- Lyrics preview -->
+  <text x="540" y="770" font-family="Caprasimo, Georgia, serif" font-size="30" fill="#e8d7c1" opacity="0.85">&ldquo;Woh raat thi, jab roshni thi,&rdquo;</text>
+  <text x="540" y="815" font-family="Caprasimo, Georgia, serif" font-size="30" fill="#a79a88" opacity="0.55">&ldquo;dil ne kaha, chalo bas itna.&rdquo;</text>
+
+  <!-- Progress bar -->
+  <rect x="540" y="870" width="260" height="10" rx="5" fill="#2a2420"/>
+  <rect x="540" y="870" width="156" height="10" rx="5" fill="#c0502d"/>
+  <text x="540" y="905" font-family="Alegreya Sans, sans-serif" font-size="18" fill="#8a7d6e">2:14</text>
+  <text x="740" y="905" font-family="Alegreya Sans, sans-serif" font-size="18" fill="#8a7d6e" text-anchor="end">4:02</text>
+
+  <!-- Four circular track actions -->
+  <g transform="translate(220, 970)">
+    <circle cx="0" cy="0" r="52" fill="#2a2420" stroke="#c0502d" stroke-width="3"/>
+    <path d="M-12 -16 L16 0 L-12 16 Z" fill="#c0502d"/>
+    <circle cx="180" cy="0" r="52" fill="#2a2420" stroke="#8a7d6e" stroke-width="2"/>
+    <path d="M-14 -16 L14 -16 L0 16 Z" fill="#8a7d6e"/>
+    <circle cx="0" cy="160" r="52" fill="#2a2420" stroke="#8a7d6e" stroke-width="2"/>
+    <path d="M-14 -6 L-14 6 L14 0 Z" fill="#8a7d6e"/>
+    <circle cx="180" cy="160" r="52" fill="#2a2420" stroke="#8a7d6e" stroke-width="2"/>
+    <path d="M-14 -14 L14 -14 L14 14 L-14 14 Z" fill="#8a7d6e"/>
+  </g>
+
+  <!-- Bottom water waves -->
+  <path d="M0 1080 Q100 1050 200 1080 T400 1080 T600 1080 T800 1080 T900 1080 V1200 H0 Z" fill="#c0502d" opacity="0.12"/>
+  <path d="M0 1095 Q100 1070 200 1095 T400 1095 T600 1095 T800 1095 T900 1095 V1200 H0 Z" fill="#a08560" opacity="0.08"/>
+</svg>
