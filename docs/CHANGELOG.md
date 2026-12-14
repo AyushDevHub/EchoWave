@@ -53,6 +53,13 @@ Published as a signed GitHub APK release. The existing provider-authorization an
 
 Published as a signed GitHub APK release. Provider authorization and content-rights risks remain unresolved; see [RISK_REGISTER.md](RISK_REGISTER.md).
 
+## 1.0.7 (2026-12-14)
+
+- Update chip now opens the EchoWave download website, where users can get the latest APK.
+- The download page identifies v1.0.7 and links to the APK's SHA-256 checksum.
+
+Published as a signed GitHub APK release. Provider authorization and content-rights risks remain unresolved; see [RISK_REGISTER.md](RISK_REGISTER.md).
+
 ## Unreleased
 
 ## 1.0.1 (2026-10-10)

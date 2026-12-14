@@ -2,6 +2,14 @@
 
 This plan separates automated checks from device verification. A green build does not establish provider permission, content rights, app-store compliance, or complete playback reliability.
 
+## v1.0.7 release verification (2026-12-14)
+
+`test lint assembleRelease bundleRelease` succeeded. Unit tests passed: 216 tests, 0 failures, 0 errors. Lint completed with 60 warnings and 2 hints. Reviewed warning categories include dependency and Android Gradle Plugin updates, unused resources, Compose/API suggestions, SDK guards, and the existing WebView JavaScript setting; these were not suppressed as part of this release. Build output included Kotlin's JDK 25 to JVM 24 fallback, DataStore protobuf's `Unsafe` deprecation, and two native libraries that could not be stripped and were packaged unchanged.
+
+The v1.0.7 APK verifies with the same signer certificate as v1.0.6 (`061e9eb3485983cfdd3bb916900754d789841f2ab20a42eaea9e461eb8c72aa2`). APK SHA-256: `98590d3ba82c383cbd4ee6bb703a1b6cbaed631336b73cf75f34aa30e501e190`. The release APK upgraded the installed v1.0.6 app on the connected Motorola Moto G96 5G (Android 16 / API 36); the package reported v1.0.7 and its main activity came to the foreground. Device network connectivity was unavailable during the check, so a live GitHub update check and tapping the update chip were not verified on-device. Source inspection confirms the available-update callback opens the EchoWave download website.
+
+The release notes and website identify v1.0.7 and provide the matching APK checksum. Provider authorization and content-rights risks remain unresolved and are disclosed in the release notes.
+
 ## v1.0.3 update destination (2026-10-20)
 
 `test lint assembleRelease bundleRelease` succeeded. Unit tests passed: 171 tests across 34 suites, 0 failures, 0 errors. Lint reported 0 errors, 50 warnings, and 4 hints; existing warning categories were reviewed and remain documented in the previous release check. Build output included the JDK 25 to JVM 24 target fallback and the DataStore protobuf `Unsafe` deprecation warning.
