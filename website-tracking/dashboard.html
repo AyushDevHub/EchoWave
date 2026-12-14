@@ -222,32 +222,38 @@
 
       try {
         const res = await fetch('/api/stats');
-        if (!res.ok) throw new Error(res.status === 401 ? 'Session expired' : 'Server error');
+        if (!res.ok) throw new Error(res.status === 401 ? 'Session expired' : 'Server error: ' + res.status);
         const data = await res.json();
 
         loading.style.display = 'none';
 
-        document.getElementById('statVisits').textContent = data.totals.pageViews;
-        document.getElementById('statUnique').textContent = data.totals.uniqueVisitors;
-        document.getElementById('statDownloads').textContent = data.totals.apkDownloads;
-        document.getElementById('statDownloadUsers').textContent = data.totals.uniqueDownloaders;
+        const totals = data && data.totals ? data.totals : {};
+        const daily = Array.isArray(data && data.daily) ? data.daily : [];
+        const recent = Array.isArray(data && data.recent) ? data.recent : [];
 
-        if (data.totals.pageViews === 0 && data.totals.apkDownloads === 0) {
+        document.getElementById('statVisits').textContent = totals.pageViews ?? 0;
+        document.getElementById('statUnique').textContent = totals.uniqueVisitors ?? 0;
+        document.getElementById('statDownloads').textContent = totals.apkDownloads ?? 0;
+        document.getElementById('statDownloadUsers').textContent = totals.uniqueDownloaders ?? 0;
+
+        const hasData = (totals.pageViews || 0) > 0 || (totals.apkDownloads || 0) > 0;
+
+        if (!hasData) {
           emptyState.style.display = 'block';
           recentList.style.display = 'none';
         } else {
           emptyState.style.display = 'none';
           recentList.style.display = 'block';
-          recentList.innerHTML = data.recent.map(e => {
-            const isPage = e.event_type === 'page_view';
+          recentList.innerHTML = recent.map(e => {
+            const isPage = e && e.event_type === 'page_view';
             return `
               <li class="recentItem">
                 <div class="recentMain">
                   <span class="recentType ${isPage ? 'typePage' : 'typeDownload'}">${isPage ? 'Page View' : 'APK Download'}</span>
-                  <div class="recentPage">${e.page || '—'}</div>
-                  <div class="recentVisitor">${e.visitor_id.slice(0, 8)}…</div>
+                  <div class="recentPage">${e && e.page ? e.page : '—'}</div>
+                  <div class="recentVisitor">${e && e.visitor_id ? e.visitor_id.slice(0, 8) : '—'}…</div>
                 </div>
-                <div class="recentTime">${new Date(e.created_at).toLocaleString()}</div>
+                <div class="recentTime">${e && e.created_at ? new Date(e.created_at).toLocaleString() : '—'}</div>
               </li>
             `;
           }).join('');
@@ -257,10 +263,10 @@
         new Chart(ctx, {
           type: 'bar',
           data: {
-            labels: data.daily.map(d => new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })),
+            labels: daily.map(d => d && d.date ? new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'),
             datasets: [
-              { label: 'Page Views', data: data.daily.map(d => d.page_views), backgroundColor: '#6366f1', borderRadius: 4 },
-              { label: 'APK Downloads', data: data.daily.map(d => d.apk_downloads), backgroundColor: '#9d174d', borderRadius: 4 },
+              { label: 'Page Views', data: daily.map(d => d && d.page_views ? d.page_views : 0), backgroundColor: '#6366f1', borderRadius: 4 },
+              { label: 'APK Downloads', data: daily.map(d => d && d.apk_downloads ? d.apk_downloads : 0), backgroundColor: '#9d174d', borderRadius: 4 },
             ],
           },
           options: {
@@ -285,7 +291,7 @@
       authError.style.display = 'none';
       try {
         const startRes = await fetch('/api/auth/register');
-        if (!startRes.ok) throw new Error('Failed to start registration');
+        if (!startRes.ok) throw new Error('Failed to start registration: ' + startRes.status);
         let options = await startRes.json();
 
         options.challenge = b64urlToUint8(options.challenge);
@@ -321,7 +327,8 @@
         let options = await startRes.json();
 
         options.challenge = b64urlToUint8(options.challenge);
-        options.allowCredentials = options.allowCredentials.map(c => ({
+        const allowCreds = Array.isArray(options.allowCredentials) ? options.allowCredentials : [];
+        options.allowCredentials = allowCreds.map(c => ({
           ...c,
           id: b64urlToUint8(c.id),
         }));

@@ -39,7 +39,7 @@
           const res = await fp.get();
           visitorId = res.visitorId;
         }
-        await fetch('/api/track', {
+        await fetch('https://echowave-website-tracking.vercel.app/api/track', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
