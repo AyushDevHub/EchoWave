@@ -1,0 +1,10 @@
+{
+  "name": "echowave-tracking",
+  "version": "2.0.0",
+  "dependencies": {
+    "@neondatabase/serverless": "^0.9.0",
+    "bcryptjs": "^2.4.3",
+    "cookie": "^0.7.2",
+    "@simplewebauthn/server": "^9.0.0"
+  }
+}

@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EchoWave Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      min-height: 100vh;
+      padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 1rem)
+               env(safe-area-inset-bottom, 1rem) env(safe-area-inset-left, 1rem);
+    }
+    .container { max-width: 640px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 0 1.5rem;
+    }
+    h1 { font-size: 1.5rem; margin: 0; letter-spacing: -0.5px; }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid #cbd5e1;
+      color: #475569;
+      padding: 0.5rem 1rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .btn-ghost:hover { background: #f1f5f9; }
+
+    .card { background: #fff; border-radius: 16px; padding: 1.5rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+    .auth-card { max-width: 400px; margin: 4rem auto; text-align: center; }
+    .btn-primary { width: 100%; padding: 0.85rem; background: #6366f1; color: #fff; border: none; border-radius: 12px; font-size: 1rem; font-weight: 600; cursor: pointer; margin-bottom: 0.75rem; }
+    .btn-primary:hover { background: #4f46e5; }
+    .btn-secondary { width: 100%; padding: 0.85rem; background: #fff; color: #334155; border: 1px solid #e2e8f0; border-radius: 12px; font-size: 1rem; font-weight: 600; cursor: pointer; margin-bottom: 0.75rem; }
+    .btn-secondary:hover { background: #f8fafc; }
+    .btn-danger { width: 100%; padding: 0.75rem; background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 10px; font-size: 1rem; font-weight: 600; cursor: pointer; margin-top: 0.5rem; }
+    .btn-danger:hover { background: #fecaca; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .app-hidden { display: none; }
+
+    .stats-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+    @media (min-width: 480px) { .stats-grid { grid-template-columns: 1fr 1fr; } }
+    .stat-card {
+      background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+      color: #fff;
+      border-radius: 16px;
+      padding: 1.25rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .stat-card.secondary { background: #fff; color: #334155; border: 1px solid #e2e8f0; }
+    .stat-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.9; margin-bottom: 0.5rem; }
+    .stat-value { font-size: 1.75rem; font-weight: 800; line-height: 1.2; }
+
+    .chart-wrap { background: #fff; border-radius: 16px; padding: 1rem; margin-bottom: 1.5rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+    h2 { font-size: 1.1rem; margin: 0 0 1rem; color: #334155; }
+
+    .recent-list { list-style: none; padding: 0; margin: 0; }
+    .recent-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 0.75rem 0;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 0.9rem;
+    }
+    .recent-item:last-child { border-bottom: none; }
+    .recent-main { flex: 1; }
+    .recent-type {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      margin-bottom: 0.25rem;
+    }
+    .type-page { background: #e0e7ff; color: #4338ca; }
+    .type-download { background: #fce7f3; color: #9d174d; }
+    .recent-time { font-size: 0.75rem; color: #94a3b8; margin-left: auto; margin-top: 0.25rem; white-space: nowrap; }
+    .recent-page { font-size: 0.85rem; color: #64748b; word-break: break-all; }
+    .recent-visitor { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; color: #94a3b8; }
+
+    #loading, #error-box, #empty-state { text-align: center; padding: 2rem; }
+    #loading { color: #64748b; font-size: 0.95rem; }
+    #error-box { background: #fee2e2; color: #991b1b; border-radius: 12px; border: 1px solid #fecaca; }
+    #empty-state { color: #64748b; }
+
+    footer { text-align: center; padding: 2rem 0; font-size: 0.8rem; color: #94a3b8; }
+    .msg { margin-bottom: 1rem; font-size: 0.9rem; color: #64748b; }
+    .msg.error { color: #dc2626; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <div id="auth-screen" class="card auth-card">
+      <h2 style="margin-top:0">EchoWave Dashboard</h2>
+      <p class="msg" id="auth-msg">Unlock with biometrics</p>
+      <button id="btn-register" class="btn-secondary">Register Biometric</button>
+      <button id="btn-unlock" class="btn-primary">Unlock with Biometric</button>
+      <div id="auth-error" class="msg error" style="display:none;margin-top:0.5rem"></div>
+    </div>
+
+    <div id="app" class="app-hidden">
+      <header>
+        <h1>EchoWave</h1>
+        <button id="logout-btn" class="btn-ghost">Logout</button>
+      </header>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Visits</div>
+          <div class="stat-value" id="statVisits">-</div>
+        </div>
+        <div class="stat-card secondary">
+          <div class="stat-label">Unique Visitors</div>
+          <div class="stat-value" id="statUnique">-</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">APK Downloads</div>
+          <div class="stat-value" id="statDownloads">-</div>
+        </div>
+        <div class="stat-card secondary">
+          <div class="stat-label">Unique Downloaders</div>
+          <div class="stat-value" id="statDownloadUsers">-</div>
+        </div>
+      </div>
+
+      <div class="chart-wrap">
+        <h2>Activity (Last 7 Days)</h2>
+        <canvas id="visitsChart" height="140"></canvas>
+      </div>
+
+      <div class="card">
+        <h2>Recent Activity</h2>
+        <ul id="recentList" class="recent-list">
+          <li id="emptyState" style="display:none">No activity yet.</li>
+        </ul>
+      </div>
+
+      <footer>EchoWave • Private dashboard</footer>
+    </div>
+
+    <div id="loading">Loading…</div>
+    <div id="error-box" style="display:none"></div>
+
+  </div>
+
+  <script>
+    function b64urlToUint8(str) {
+      const pad = '='.repeat((4 - str.length % 4) % 4);
+      const base64 = (str + pad).replace(/-/g, '+').replace(/_/g, '/');
+      const raw = atob(base64);
+      const arr = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+      return arr;
+    }
+
+    function uint8ArrayToBase64url(arr) {
+      let bin = '';
+      for (const b of arr) bin += String.fromCharCode(b);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function serializeAuthResponse(cred) {
+      const resp = cred.response;
+      const out = {
+        id: cred.id,
+        rawId: uint8ArrayToBase64url(cred.rawId),
+        type: cred.type,
+        response: {},
+      };
+      if (resp.attestationObject) out.response.attestationObject = uint8ArrayToBase64url(resp.attestationObject);
+      if (resp.clientDataJSON) out.response.clientDataJSON = uint8ArrayToBase64url(resp.clientDataJSON);
+      if (resp.authenticatorData) out.response.authenticatorData = uint8ArrayToBase64url(resp.authenticatorData);
+      if (resp.signature) out.response.signature = uint8ArrayToBase64url(resp.signature);
+      if (resp.userHandle) out.response.userHandle = uint8ArrayToBase64url(resp.userHandle);
+      return out;
+    }
+
+    const authScreen = document.getElementById('auth-screen');
+    const app = document.getElementById('app');
+    const loading = document.getElementById('loading');
+    const errorBox = document.getElementById('error-box');
+    const btnRegister = document.getElementById('btn-register');
+    const btnUnlock = document.getElementById('btn-unlock');
+    const authMsg = document.getElementById('auth-msg');
+    const authError = document.getElementById('auth-error');
+    const emptyState = document.getElementById('emptyState');
+    const recentList = document.getElementById('recentList');
+
+    async function checkSession() {
+      try {
+        const res = await fetch('/api/auth/me');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.authenticated) {
+            authScreen.style.display = 'none';
+            app.style.display = 'block';
+            await loadStats();
+            return;
+          }
+        }
+      } catch (e) {}
+      app.style.display = 'none';
+      authScreen.style.display = 'block';
+      loading.style.display = 'none';
+    }
+
+    async function loadStats() {
+      loading.style.display = 'block';
+      errorBox.style.display = 'none';
+
+      try {
+        const res = await fetch('/api/stats');
+        if (!res.ok) throw new Error(res.status === 401 ? 'Session expired' : 'Server error');
+        const data = await res.json();
+
+        loading.style.display = 'none';
+
+        document.getElementById('statVisits').textContent = data.totals.pageViews;
+        document.getElementById('statUnique').textContent = data.totals.uniqueVisitors;
+        document.getElementById('statDownloads').textContent = data.totals.apkDownloads;
+        document.getElementById('statDownloadUsers').textContent = data.totals.uniqueDownloaders;
+
+        if (data.totals.pageViews === 0 && data.totals.apkDownloads === 0) {
+          emptyState.style.display = 'block';
+          recentList.style.display = 'none';
+        } else {
+          emptyState.style.display = 'none';
+          recentList.style.display = 'block';
+          recentList.innerHTML = data.recent.map(e => {
+            const isPage = e.event_type === 'page_view';
+            return `
+              <li class="recentItem">
+                <div class="recentMain">
+                  <span class="recentType ${isPage ? 'typePage' : 'typeDownload'}">${isPage ? 'Page View' : 'APK Download'}</span>
+                  <div class="recentPage">${e.page || '—'}</div>
+                  <div class="recentVisitor">${e.visitor_id.slice(0, 8)}…</div>
+                </div>
+                <div class="recentTime">${new Date(e.created_at).toLocaleString()}</div>
+              </li>
+            `;
+          }).join('');
+        }
+
+        const ctx = document.getElementById('visitsChart').getContext('2d');
+        new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: data.daily.map(d => new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })),
+            datasets: [
+              { label: 'Page Views', data: data.daily.map(d => d.page_views), backgroundColor: '#6366f1', borderRadius: 4 },
+              { label: 'APK Downloads', data: data.daily.map(d => d.apk_downloads), backgroundColor: '#9d174d', borderRadius: 4 },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'top' } },
+            scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } },
+          },
+        });
+
+        app.style.display = 'block';
+      } catch (err) {
+        loading.style.display = 'none';
+        errorBox.textContent = err.message;
+        errorBox.style.display = 'block';
+        if (err.message === 'Session expired') authScreen.style.display = 'block';
+      }
+    }
+
+    btnRegister.onclick = async () => {
+      btnRegister.disabled = true;
+      authError.style.display = 'none';
+      try {
+        const startRes = await fetch('/api/auth/register');
+        if (!startRes.ok) throw new Error('Failed to start registration');
+        let options = await startRes.json();
+
+        options.challenge = b64urlToUint8(options.challenge);
+        options.user.id = b64urlToUint8(options.user.id);
+
+        const cred = await navigator.credentials.create({ publicKey: options });
+        const payload = serializeAuthResponse(cred);
+
+        const finishRes = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!finishRes.ok) throw new Error('Registration verification failed');
+
+        authMsg.textContent = 'Biometric registered. Unlock to continue.';
+        btnRegister.style.display = 'none';
+        await checkSession();
+      } catch (err) {
+        authError.textContent = err.message;
+        authError.style.display = 'block';
+      } finally {
+        btnRegister.disabled = false;
+      }
+    };
+
+    btnUnlock.onclick = async () => {
+      btnUnlock.disabled = true;
+      authError.style.display = 'none';
+      try {
+        const startRes = await fetch('/api/auth/authenticate-start');
+        if (!startRes.ok) throw new Error('No biometric credential found. Register first.');
+        let options = await startRes.json();
+
+        options.challenge = b64urlToUint8(options.challenge);
+        options.allowCredentials = options.allowCredentials.map(c => ({
+          ...c,
+          id: b64urlToUint8(c.id),
+        }));
+
+        const cred = await navigator.credentials.get({ publicKey: options });
+        const payload = serializeAuthResponse(cred);
+
+        const finishRes = await fetch('/api/auth/authenticate-finish', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!finishRes.ok) throw new Error('Biometric verification failed');
+
+        await checkSession();
+      } catch (err) {
+        authError.textContent = err.message;
+        authError.style.display = 'block';
+      } finally {
+        btnUnlock.disabled = false;
+      }
+    };
+
+    document.getElementById('logout-btn').onclick = async () => {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      document.cookie = `ew_session=; Max-Age=0; Path=/;`;
+      app.style.display = 'none';
+      authScreen.style.display = 'block';
+      btnRegister.style.display = 'block';
+      btnRegister.disabled = false;
+      btnUnlock.disabled = false;
+    };
+
+    checkSession();
+  </script>
+</body>
+</html>

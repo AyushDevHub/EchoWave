@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EchoWave</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 2rem; background: #f8fafc; color: #1e293b; line-height: 1.6; }
+    .max-w { max-width: 640px; margin: 0 auto; }
+    h1 { font-size: 1.75rem; margin-bottom: 1rem; }
+    .btn { display: inline-block; padding: 0.75rem 1.5rem; background: #6366f1; color: #fff; text-decoration: none; border-radius: 8px; font-weight: 600; margin-bottom: 1rem; }
+    .btn:hover { background: #4f46e5; }
+    .card { background: #fff; padding: 1.5rem; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  </style>
+</head>
+<body>
+  <div class="max-w">
+    <h1>EchoWave</h1>
+    <p>Welcome to my site.</p>
+
+    <a href="/downloads/echowave.apk" class="btn" data-track="apk-download">Download APK</a>
+
+    <div class="card">
+      <h2>About</h2>
+      <p>This is my personal project.</p>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3"></script>
+  <script>
+    const CONSENT_KEY = 'ew_consent';
+    let fpPromise = null;
+
+    async function trackEvent(eventType, extra = {}, visitorIdOverride) {
+      try {
+        let visitorId = visitorIdOverride;
+        if (!visitorId) {
+          const fp = await (fpPromise ||= FingerprintJS.load());
+          const res = await fp.get();
+          visitorId = res.visitorId;
+        }
+        await fetch('/api/track', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            visitorId,
+            eventType,
+            page: extra.page || window.location.pathname,
+            referrer: extra.referrer || document.referrer || null,
+          }),
+        });
+      } catch (err) {
+        console.error('Tracking failed:', err);
+      }
+    }
+
+    async function initTracking() {
+      try {
+        const fp = await FingerprintJS.load();
+        const { visitorId } = await fp.get();
+        await trackEvent('page_view', {
+          page: window.location.pathname,
+          referrer: document.referrer || null,
+        }, visitorId);
+      } catch (err) {
+        console.error('Visitor tracking failed:', err);
+      }
+    }
+
+    if (localStorage.getItem(CONSENT_KEY) !== 'true') {
+      const banner = document.createElement('div');
+      banner.style.cssText = `position:fixed;bottom:0;left:0;right:0;background:#1e293b;color:#fff;padding:1rem;text-align:center;z-index:9999;font-family:system-ui;font-size:0.9rem;`;
+      banner.innerHTML = `This site uses anonymous analytics for the owner's dashboard. <button id="ew-accept" style="margin-left:1rem;padding:.4rem 1rem;background:#fff;color:#111;border:none;border-radius:4px;cursor:pointer;font-weight:600">Accept</button>`;
+      document.body.appendChild(banner);
+      document.getElementById('ew-accept').onclick = async () => {
+        localStorage.setItem(CONSENT_KEY, 'true');
+        banner.remove();
+        await initTracking();
+      };
+    } else {
+      initTracking();
+    }
+
+    document.querySelectorAll('[data-track="apk-download"]').forEach((el) => {
+      el.addEventListener('click', () => {
+        trackEvent('apk_download', { page: window.location.pathname });
+      });
+    });
+  </script>
+</body>
+</html>
