@@ -29,8 +29,7 @@ export default async function handler(req, res) {
   }));
 
   const options = await generateAuthenticationOptions({
-    rpId: RP_ID,
-    origin: ORIGIN,
+    rpID: RP_ID,
     allowCredentials,
     userVerification: 'preferred',
   });

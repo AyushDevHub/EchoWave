@@ -16,8 +16,7 @@ export default async function handler(req, res) {
   }
 
   const cookies = parse(req.headers.cookie || '');
-  const challengeMatch = cookies.match(/webauthn_auth_challenge=([^;]+)/);
-  const expectedChallenge = challengeMatch ? challengeMatch[1] : null;
+  const expectedChallenge = cookies.webauthn_auth_challenge || null;
 
   if (!expectedChallenge) {
     res.status(400).json({ error: 'missing authentication challenge' });
@@ -25,12 +24,30 @@ export default async function handler(req, res) {
   }
 
   let verification;
+  const credentialId = req.body?.id || req.body?.rawId;
+  const rows = await sql`
+    SELECT credential_id, public_key, counter, transports
+    FROM credentials
+    WHERE user_id = 'admin' AND credential_id = ${credentialId}
+  `;
+  const row = rows[0];
+  if (!row) {
+    res.status(401).json({ error: 'unknown biometric credential' });
+    return;
+  }
+
   try {
     verification = await verifyAuthenticationResponse({
       response: req.body,
       expectedChallenge,
       expectedOrigin: ORIGIN,
       expectedRPID: RP_ID,
+      authenticator: {
+        credentialID: Buffer.from(row.credential_id, 'base64url'),
+        credentialPublicKey: Buffer.from(row.public_key, 'base64url'),
+        counter: row.counter,
+        transports: row.transports ? JSON.parse(row.transports) : undefined,
+      },
       requireUserVerification: false,
     });
   } catch (err) {
@@ -39,8 +56,15 @@ export default async function handler(req, res) {
     return;
   }
 
-  const { credentialID, newCounter } = verification;
-  const credIdBuf = Buffer.from(credentialID).toString('base64url');
+  const { verified, authenticationInfo } = verification;
+  if (!verified || !authenticationInfo) {
+    res.status(401).json({ error: 'biometric verification failed' });
+    return;
+  }
+  const { credentialID, newCounter } = authenticationInfo;
+  const credIdBuf = typeof credentialID === 'string'
+    ? credentialID
+    : Buffer.from(credentialID).toString('base64url');
   await sql`
     UPDATE credentials
     SET counter = ${newCounter}
@@ -57,12 +81,10 @@ export default async function handler(req, res) {
 
   res.setHeader(
     'Set-Cookie',
-    `webauthn_auth_challenge=; HttpOnly; Secure; SameSite=Strict; Path=/api/auth/authenticate-finish; Max-Age=0`
-  );
-
-  res.setHeader(
-    'Set-Cookie',
-    `${COOKIE_NAME}=${sessionId}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${24 * 60 * 60}`
+    [
+      'webauthn_auth_challenge=; HttpOnly; Secure; SameSite=Strict; Path=/api/auth/authenticate-finish; Max-Age=0',
+      `${COOKIE_NAME}=${sessionId}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${24 * 60 * 60}`,
+    ]
   );
 
   res.status(200).json({ ok: true });

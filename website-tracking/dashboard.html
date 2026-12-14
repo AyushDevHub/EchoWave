@@ -5,18 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>EchoWave Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Caprasimo&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; }
+    :root { --bg:#161411; --lift:#201c17; --cream:#e8d7c1; --tan:#a08560; --accent:#c0502d; --ink:#161411; --mute:#a79a88; --line:#3a3229; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #f1f5f9;
-      color: #0f172a;
+      font-family: 'Alegreya Sans', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--cream);
       min-height: 100vh;
       padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 1rem)
                env(safe-area-inset-bottom, 1rem) env(safe-area-inset-left, 1rem);
     }
-    .container { max-width: 640px; margin: 0 auto; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+    h1, h2 { font-family: Caprasimo, Georgia, serif; font-weight: 400; }
     header {
       display: flex;
       justify-content: space-between;
@@ -26,43 +30,43 @@
     h1 { font-size: 1.5rem; margin: 0; letter-spacing: -0.5px; }
     .btn-ghost {
       background: transparent;
-      border: 1px solid #cbd5e1;
-      color: #475569;
+      border: 1px solid var(--line);
+      color: var(--cream);
       padding: 0.5rem 1rem;
       border-radius: 8px;
       font-size: 0.9rem;
       cursor: pointer;
     }
-    .btn-ghost:hover { background: #f1f5f9; }
+    .btn-ghost:hover { background: var(--lift); }
 
-    .card { background: #fff; border-radius: 16px; padding: 1.5rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
-    .auth-card { max-width: 400px; margin: 4rem auto; text-align: center; }
-    .btn-primary { width: 100%; padding: 0.85rem; background: #6366f1; color: #fff; border: none; border-radius: 12px; font-size: 1rem; font-weight: 600; cursor: pointer; margin-bottom: 0.75rem; }
-    .btn-primary:hover { background: #4f46e5; }
-    .btn-secondary { width: 100%; padding: 0.85rem; background: #fff; color: #334155; border: 1px solid #e2e8f0; border-radius: 12px; font-size: 1rem; font-weight: 600; cursor: pointer; margin-bottom: 0.75rem; }
-    .btn-secondary:hover { background: #f8fafc; }
+    .card { background: var(--lift); border: 1px solid #2c261f; border-radius: 28px; padding: 1.5rem; }
+    .auth-card { max-width: 480px; margin: 8vh auto; text-align: center; }
+    .btn-primary { width: 100%; padding: 0.85rem; background: var(--cream); color: var(--ink); border: none; border-radius: 999px; font-size: 1rem; font-weight: 700; cursor: pointer; margin-bottom: 0.75rem; }
+    .btn-primary:hover { transform: translateY(-2px); }
+    .btn-secondary { width: 100%; padding: 0.9rem; background: transparent; color: var(--cream); border: 1px solid var(--line); border-radius: 999px; font-size: 1rem; font-weight: 700; cursor: pointer; margin-bottom: 0.75rem; }
+    .btn-secondary:hover { background: #29231d; }
     .btn-danger { width: 100%; padding: 0.75rem; background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 10px; font-size: 1rem; font-weight: 600; cursor: pointer; margin-top: 0.5rem; }
     .btn-danger:hover { background: #fecaca; }
     .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
     .app-hidden { display: none; }
 
-    .stats-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; margin-bottom: 1.5rem; }
-    @media (min-width: 480px) { .stats-grid { grid-template-columns: 1fr 1fr; } }
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+    @media (max-width: 760px) { .container { padding: 0 12px; } .stats-grid { grid-template-columns: repeat(2, 1fr); } .recent-item { gap: 10px; } .recent-time { white-space: normal; text-align: right; } }
     .stat-card {
-      background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+      background: var(--accent);
       color: #fff;
-      border-radius: 16px;
+      border-radius: 28px;
       padding: 1.25rem;
       position: relative;
       overflow: hidden;
     }
-    .stat-card.secondary { background: #fff; color: #334155; border: 1px solid #e2e8f0; }
+    .stat-card.secondary { background: var(--cream); color: var(--ink); }
     .stat-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.9; margin-bottom: 0.5rem; }
     .stat-value { font-size: 1.75rem; font-weight: 800; line-height: 1.2; }
 
-    .chart-wrap { background: #fff; border-radius: 16px; padding: 1rem; margin-bottom: 1.5rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
-    h2 { font-size: 1.1rem; margin: 0 0 1rem; color: #334155; }
+    .chart-wrap { background: var(--lift); border: 1px solid #2c261f; border-radius: 28px; padding: 1.25rem; margin-bottom: 1.5rem; height: 330px; }
+    h2 { font-size: 1.1rem; margin: 0 0 1rem; color: var(--cream); }
 
     .recent-list { list-style: none; padding: 0; margin: 0; }
     .recent-item {
@@ -70,7 +74,7 @@
       justify-content: space-between;
       align-items: flex-start;
       padding: 0.75rem 0;
-      border-bottom: 1px solid #f1f5f9;
+      border-bottom: 1px solid var(--line);
       font-size: 0.9rem;
     }
     .recent-item:last-child { border-bottom: none; }
@@ -83,20 +87,20 @@
       font-weight: 700;
       margin-bottom: 0.25rem;
     }
-    .type-page { background: #e0e7ff; color: #4338ca; }
-    .type-download { background: #fce7f3; color: #9d174d; }
-    .recent-time { font-size: 0.75rem; color: #94a3b8; margin-left: auto; margin-top: 0.25rem; white-space: nowrap; }
-    .recent-page { font-size: 0.85rem; color: #64748b; word-break: break-all; }
-    .recent-visitor { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; color: #94a3b8; }
+    .type-page { background: #3a3229; color: var(--cream); }
+    .type-download { background: var(--accent); color: #fff; }
+    .recent-time { font-size: 0.75rem; color: var(--mute); margin-left: auto; margin-top: 0.25rem; white-space: nowrap; }
+    .recent-page { font-size: 0.95rem; color: var(--cream); word-break: break-all; }
+    .recent-visitor { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; color: var(--mute); }
 
     #loading, #error-box, #empty-state { text-align: center; padding: 2rem; }
-    #loading { color: #64748b; font-size: 0.95rem; }
-    #error-box { background: #fee2e2; color: #991b1b; border-radius: 12px; border: 1px solid #fecaca; }
-    #empty-state { color: #64748b; }
+    #loading { color: var(--mute); font-size: 0.95rem; }
+    #error-box { background: #49251d; color: #ffe3d6; border-radius: 16px; border: 1px solid var(--accent); }
+    #empty-state { color: var(--mute); }
 
-    footer { text-align: center; padding: 2rem 0; font-size: 0.8rem; color: #94a3b8; }
-    .msg { margin-bottom: 1rem; font-size: 0.9rem; color: #64748b; }
-    .msg.error { color: #dc2626; }
+    footer { text-align: center; padding: 2rem 0; font-size: 0.9rem; color: var(--mute); }
+    .msg { margin-bottom: 1rem; font-size: 0.95rem; color: var(--mute); }
+    .msg.error { color: #ff9d7a; }
   </style>
 </head>
 <body>
@@ -184,6 +188,7 @@
       if (resp.authenticatorData) out.response.authenticatorData = uint8ArrayToBase64url(resp.authenticatorData);
       if (resp.signature) out.response.signature = uint8ArrayToBase64url(resp.signature);
       if (resp.userHandle) out.response.userHandle = uint8ArrayToBase64url(resp.userHandle);
+      if (typeof resp.getTransports === 'function') out.response.transports = resp.getTransports();
       return out;
     }
 
@@ -247,33 +252,34 @@
           recentList.innerHTML = recent.map(e => {
             const isPage = e && e.event_type === 'page_view';
             return `
-              <li class="recentItem">
-                <div class="recentMain">
-                  <span class="recentType ${isPage ? 'typePage' : 'typeDownload'}">${isPage ? 'Page View' : 'APK Download'}</span>
-                  <div class="recentPage">${e && e.page ? e.page : '—'}</div>
-                  <div class="recentVisitor">${e && e.visitor_id ? e.visitor_id.slice(0, 8) : '—'}…</div>
+              <li class="recent-item">
+                <div class="recent-main">
+                  <span class="recent-type ${isPage ? 'type-page' : 'type-download'}">${isPage ? 'Page View' : 'APK Download'}</span>
+                  <div class="recent-page">${escapeHtml(e && e.page ? e.page : "-")}</div>
+                  <div class="recent-visitor">${escapeHtml(e && e.visitor_id ? e.visitor_id.slice(0, 8) : "-")}...</div>
                 </div>
-                <div class="recentTime">${e && e.created_at ? new Date(e.created_at).toLocaleString() : '—'}</div>
+                <div class="recent-time">${escapeHtml(e && e.created_at ? new Date(e.created_at).toLocaleString() : "-")}</div>
               </li>
             `;
           }).join('');
         }
 
         const ctx = document.getElementById('visitsChart').getContext('2d');
-        new Chart(ctx, {
+        if (window.visitsChart) window.visitsChart.destroy();
+        window.visitsChart = new Chart(ctx, {
           type: 'bar',
           data: {
             labels: daily.map(d => d && d.date ? new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'),
             datasets: [
-              { label: 'Page Views', data: daily.map(d => d && d.page_views ? d.page_views : 0), backgroundColor: '#6366f1', borderRadius: 4 },
-              { label: 'APK Downloads', data: daily.map(d => d && d.apk_downloads ? d.apk_downloads : 0), backgroundColor: '#9d174d', borderRadius: 4 },
+              { label: 'Page Views', data: daily.map(d => d && d.page_views ? d.page_views : 0), backgroundColor: '#c0502d', borderRadius: 4 },
+              { label: 'APK Downloads', data: daily.map(d => d && d.apk_downloads ? d.apk_downloads : 0), backgroundColor: '#a08560', borderRadius: 4 },
             ],
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { position: 'top' } },
-            scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } },
+            plugins: { legend: { position: 'top', labels: { color: '#e8d7c1' } } },
+            scales: { x: { ticks: { color: '#a79a88' }, grid: { color: '#3a3229' } }, y: { beginAtZero: true, ticks: { stepSize: 1, color: '#a79a88' }, grid: { color: '#3a3229' } } },
           },
         });
 
@@ -294,8 +300,9 @@
         if (!startRes.ok) throw new Error('Failed to start registration: ' + startRes.status);
         let options = await startRes.json();
 
-        options.challenge = b64urlToUint8(options.challenge);
-        options.user.id = b64urlToUint8(options.user.id);
+        options.challenge = typeof options.challenge === 'string' ? b64urlToUint8(options.challenge) : options.challenge;
+        if (typeof options.user.id === 'string') options.user.id = b64urlToUint8(options.user.id);
+        if (Array.isArray(options.excludeCredentials)) options.excludeCredentials = options.excludeCredentials.map(c => ({ ...c, id: typeof c.id === 'string' ? b64urlToUint8(c.id) : c.id }));
 
         const cred = await navigator.credentials.create({ publicKey: options });
         const payload = serializeAuthResponse(cred);
@@ -361,6 +368,10 @@
       btnRegister.disabled = false;
       btnUnlock.disabled = false;
     };
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>\"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' })[char]);
+    }
 
     checkSession();
   </script>

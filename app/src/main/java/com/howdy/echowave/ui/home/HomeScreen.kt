@@ -169,7 +169,7 @@ fun HomeScreen(
                 ReleaseUpdateChip(
                     status = updateStatus,
                     onRetry = { updateViewModel.check(force = true) },
-                    onOpenRelease = { uri -> uriHandler.openUri(uri) },
+                    onOpenRelease = { uri -> uriHandler.openUri("https://echowave-website.vercel.app/") },
                 )
                 AppLogo(size = 46.dp)
             }

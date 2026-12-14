@@ -22,13 +22,10 @@ export default async function handler(req, res) {
 
     const options = await generateRegistrationOptions({
       rpName: RP_NAME,
-      rpId: RP_ID,
-      origin: ORIGIN,
-      user: {
-        id: Buffer.from(userId).toString('base64url'),
-        name: userName,
-        displayName: 'EchoWave Admin',
-      },
+      rpID: RP_ID,
+      userID: new TextEncoder().encode(userId),
+      userName,
+      userDisplayName: 'EchoWave Admin',
       attestationType: 'none',
       authenticatorSelection: {
         authenticatorAttachment: 'platform',
@@ -69,23 +66,37 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'registration verification failed' });
     }
 
-    const { credentialID, credentialPublicKey, counter } = registrationResponse;
-    const credentialIdBuf = Buffer.from(credentialID).toString('base64url');
+    const { verified, registrationInfo } = registrationResponse;
+    if (!verified || !registrationInfo) {
+      return res.status(400).json({ error: 'registration verification failed' });
+    }
+    const { credentialID, credentialPublicKey, counter } = registrationInfo;
+    const credentialIdBuf = typeof credentialID === 'string'
+      ? credentialID
+      : Buffer.from(credentialID).toString('base64url');
     const publicKeyBuf = Buffer.from(credentialPublicKey).toString('base64url');
+    const transports = req.body.response.transports || null;
 
     await sql`
       INSERT INTO credentials (id, credential_id, public_key, counter, transports, user_id)
-      VALUES (${crypto.randomUUID()}, ${credentialIdBuf}, ${publicKeyBuf}, ${counter}, ${req.body.response.transports || null}, 'admin')
+      VALUES (${crypto.randomUUID()}, ${credentialIdBuf}, ${publicKeyBuf}, ${counter}, ${transports ? JSON.stringify(transports) : null}, 'admin')
       ON CONFLICT (credential_id) DO UPDATE SET
         public_key = EXCLUDED.public_key,
         counter = EXCLUDED.counter,
         transports = EXCLUDED.transports;
     `;
 
-    res.setHeader(
-      'Set-Cookie',
-      `webauthn_reg_challenge=; HttpOnly; Secure; SameSite=Strict; Path=/api/auth/register; Max-Age=0`
-    );
+    const sessionId = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await sql`
+      INSERT INTO sessions (id, user_id, expires_at)
+      VALUES (${sessionId}, 'admin', ${expiresAt.toISOString()})
+    `;
+
+    res.setHeader('Set-Cookie', [
+      'webauthn_reg_challenge=; HttpOnly; Secure; SameSite=Strict; Path=/api/auth/register; Max-Age=0',
+      `${process.env.SESSION_COOKIE_NAME || 'ew_session'}=${sessionId}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${24 * 60 * 60}`,
+    ]);
 
     return res.status(200).json({ ok: true, message: 'biometric registered' });
   }
