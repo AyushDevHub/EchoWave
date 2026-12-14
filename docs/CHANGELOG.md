@@ -51,6 +51,8 @@ Published as a signed GitHub APK release. The existing provider-authorization an
 
 - Reworked Now Playing with centered track information and lyrics, four circular track actions, and layered animated water waves at the bottom edge. The in-app volume slider was removed; use the device volume keys.
 
+Published as a signed GitHub APK release. Provider authorization and content-rights risks remain unresolved; see [RISK_REGISTER.md](RISK_REGISTER.md).
+
 ## Unreleased
 
 ## 1.0.1 (2026-10-10)
