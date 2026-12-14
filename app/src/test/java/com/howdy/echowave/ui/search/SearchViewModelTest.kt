@@ -1,6 +1,7 @@
 ﻿package com.howdy.echowave.ui.search
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.lifecycle.ViewModelStore
 import com.howdy.echowave.core.common.AppResult
 import com.howdy.echowave.data.local.SearchHistoryRepository
 import com.howdy.echowave.domain.model.SearchResults
@@ -12,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -32,28 +34,37 @@ import org.junit.rules.TemporaryFolder
 class SearchViewModelTest {
     @get:Rule val tmp = TemporaryFolder()
     private val pending = linkedMapOf<String, CompletableDeferred<AppResult<List<String>>>>()
+    private val dataStoreScopes = mutableListOf<CoroutineScope>()
+    private lateinit var viewModelStore: ViewModelStore
     private lateinit var repository: FakeMusicRepository
 
     @Before fun setMainDispatcher() {
-        Dispatchers.setMain(StandardTestDispatcher())
+        viewModelStore = ViewModelStore()
         repository = FakeMusicRepository { query ->
             pending.getOrPut(query) { CompletableDeferred() }
         }
     }
 
     @After fun resetMainDispatcher() {
+        viewModelStore.clear()
+        dataStoreScopes.forEach(CoroutineScope::cancel)
+        dataStoreScopes.clear()
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel() = SearchViewModel(
-        SearchTracksUseCase(repository),
-        SearchHistoryRepository(
-            PreferenceDataStoreFactory.create(
-                scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-            ) { java.io.File(tmp.root, "search.preferences_pb") },
-        ),
-        playback = null,
-    )
+    private fun createViewModel(): SearchViewModel {
+        val dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        dataStoreScopes += dataStoreScope
+        return SearchViewModel(
+            SearchTracksUseCase(repository),
+            SearchHistoryRepository(
+                PreferenceDataStoreFactory.create(
+                    scope = dataStoreScope,
+                ) { java.io.File(tmp.root, "search.preferences_pb") },
+            ),
+            playback = null,
+        ).also { viewModelStore.put("search", it) }
+    }
 
     @Test fun `autocomplete waits for debounce and only queries latest text`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
